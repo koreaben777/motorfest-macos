@@ -95,6 +95,8 @@ static int check_sets(PFN_vkGetInstanceProcAddr lookup, VkInstance instance, VkD
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, 1, sets, 1, &dst);
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 8, 1,
                                         &sets[i == 1 ? 2 : 1], 0, NULL);
+                // P8에서 같은 파이프라인을 다시 바인딩해도 새 세트와 오프셋이 적용돼야 한다.
+                if (i) vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
                 vkCmdDispatch(cmd, 1, 1, 1);
             }
         } else if (cache && (n & 2)) {

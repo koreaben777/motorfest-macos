@@ -1,0 +1,109 @@
+--- a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h
++++ b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.h
+@@ -28,4 +28,13 @@
+ #include "MVKSmallVector.h"
+ #include <unordered_map>
++#include <atomic>
++
++// P8 trial. Keep per-draw increments off the shared cache line.
++struct MVKP8 {
++    enum { Pass, Restart, Graphics, SameGraphics, Compute, SameCompute, Sets, SetStages, Count };
++    inline static thread_local uint64_t local[Count] = {};
++    inline static std::atomic<uint64_t> total[Count] = {};
++    inline static std::atomic<uint64_t> encodeNS{0}, commits{0}, completed{0}, gpuNS{0};
++};
+ 
+ class MVKCommandPool;
+--- a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
++++ b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
+@@ -770,4 +770,6 @@
+ 
+ 	bool isRestart = cmdUse == kMVKCommandUseRestartSubpass;
++	++MVKP8::local[MVKP8::Pass];
++	MVKP8::local[MVKP8::Restart] += isRestart;
+     MTLRenderPassDescriptor* mtlRPDesc = [MTLRenderPassDescriptor renderPassDescriptor];
+ 	getSubpass()->populateMTLRenderPassDescriptor(mtlRPDesc,
+--- a/MoltenVK/MoltenVK/Commands/MVKCommandEncoderState.mm
++++ b/MoltenVK/MoltenVK/Commands/MVKCommandEncoderState.mm
+@@ -761,4 +761,5 @@
+ 	exists.descriptorSetData |= resources.resources.descriptorSetData;
+ 	for (size_t idx : setsNeeded) {
++		++MVKP8::local[MVKP8::SetStages];
+ 		MVKDescriptorSet* set = common._descriptorSets[idx];
+ 		const MVKDescriptorSetLayout* layout = common._layout->getDescriptorSetLayout(idx);
+@@ -1261,4 +1262,11 @@
+ 
+ void MVKMetalGraphicsCommandEncoderState::changePipeline(MVKGraphicsPipeline* from, MVKGraphicsPipeline* to) {
++	++MVKP8::local[MVKP8::Graphics];
++	if (from && from == to) {
++		++MVKP8::local[MVKP8::SameGraphics];
++		// Preserve static state invalidation and any earlier encoder reset.
++		markDirty(to->getStaticStateFlags());
++		return;
++	}
+ 	_flags.remove(MVKMetalRenderEncoderStateFlag::PipelineReady);
+ 	// Everything that was static is now dirty
+@@ -1960,4 +1968,9 @@
+ 
+ void MVKCommandEncoderState::bindComputePipeline(MVKComputePipeline* pipeline) {
++	++MVKP8::local[MVKP8::Compute];
++	if (pipeline && pipeline == _vkCompute._pipeline && _vkCompute._layout == pipeline->getLayout()) {
++		++MVKP8::local[MVKP8::SameCompute];
++		return;
++	}
+ 	_vkCompute._pipeline = pipeline;
+ 	if ( !pipeline ) { return; }	// Null pipeline: dispatches are skipped until a valid one is bound.
+@@ -2000,4 +2013,5 @@
+ 		if (!sets[i]) { continue; }
+ 		const uint32_t idx = firstSet + i;
++		++MVKP8::local[MVKP8::Sets];
+ 		state->_descriptorSets[idx] = sets[i];
+ 		affected.set(idx);
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
+@@ -122,4 +122,12 @@
+         const uint64_t end = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+         if (previous >= start) { previous = start; } // concurrent caller already advanced the clock
++        if (start / 200000000 != previous / 200000000) {
++            auto load = [](auto& v) { return v.load(memory_order_relaxed); };
++            auto& t = MVKP8::total;
++            fprintf(stderr, "perf: p8-ns %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu\n",
++                    start, load(MVKP8::encodeNS), load(MVKP8::commits), load(MVKP8::completed), load(MVKP8::gpuNS),
++                    load(t[MVKP8::Pass]), load(t[MVKP8::Restart]), load(t[MVKP8::Graphics]), load(t[MVKP8::SameGraphics]),
++                    load(t[MVKP8::Compute]), load(t[MVKP8::SameCompute]), load(t[MVKP8::Sets]), load(t[MVKP8::SetStages]));
++        }
+         if (start - previous >= 10000000 || end - start >= 1000000 ||
+             start / 1000000000 != previous / 1000000000) {
+@@ -504,5 +512,13 @@
+ 
+ 	// Submit each command buffer.
++	const uint64_t beginEncode = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+ 	submitCommandBuffers();
++	MVKP8::encodeNS.fetch_add(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - beginEncode, memory_order_relaxed);
++	for (int i = 0; i < MVKP8::Count; ++i) {
++		if (MVKP8::local[i]) {
++			MVKP8::total[i].fetch_add(MVKP8::local[i], memory_order_relaxed);
++			MVKP8::local[i] = 0;
++		}
++	}
+ 
+ 	// If using encoded semaphore signaling, do so now.
+@@ -579,5 +595,5 @@
+ 	uint64_t startTime = getPerformanceTimestamp();
+ 	MVKDevice* device = getDevice();
+-	if (mtlCmdBuff) { device->beginMetalSubmission(); }
++	if (mtlCmdBuff) { device->beginMetalSubmission(); MVKP8::commits.fetch_add(1, memory_order_relaxed); }
+ 	const double submitted = startTime ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9 : 0;
+ 	[mtlCmdBuff addCompletedHandler: ^(id<MTLCommandBuffer> mtlCB) {
+@@ -586,6 +602,10 @@
+ 		device->endMetalSubmission();
+ 		// The callback can run well after GPU execution. Never read the destroyed submission here.
++		const double begin = mtlCB.GPUStartTime, end = mtlCB.GPUEndTime;
++		if (mtlCB.status == MTLCommandBufferStatusCompleted && begin > 0 && end >= begin) {
++			MVKP8::gpuNS.fetch_add((uint64_t)((end - begin) * 1e9), memory_order_relaxed);
++			MVKP8::completed.fetch_add(1, memory_order_relaxed);
++		}
+ 		if (submitted) {
+-			const double begin = mtlCB.GPUStartTime, end = mtlCB.GPUEndTime;
+ 			if (begin >= submitted && end >= begin && end - submitted >= 0.012) {
+ 				fprintf(stderr, "perf: gpu-us %llu wait-ms=%.3f run-ms=%.3f\n",

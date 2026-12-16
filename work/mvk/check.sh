@@ -33,6 +33,10 @@ if [[ ${FX_P6_TRACE:-0} != 0 && ( ${FX_P6_TRACE:-0} != 1 || ${FX_P34:-0} != 1 ||
     echo 'P6 제출 추적은 P3·P4에서 P5를 끄고 사용하세요.' >&2
     exit 2
 fi
+if [[ ${FX_P8:-0} != 0 && ( ${FX_P8:-0} != 1 || ${FX_P6:-0} != 1 || ${FX_P6_TRACE:-0} != 1 ) ]]; then
+    echo 'P8 인코딩 시험에는 P6 제출 최적화와 제출 추적이 필요합니다.' >&2
+    exit 2
+fi
 case "$containers" in
     default|stl) ;;
     *) echo "지원하는 컨테이너 설정: default, stl" >&2; exit 2 ;;
@@ -123,6 +127,9 @@ if [[ ${FX_P6:-0} == 1 ]]; then
 fi
 if [[ ${FX_P6_TRACE:-0} == 1 ]]; then
     git -C mvk apply "$src/p6-trace.patch"
+fi
+if [[ ${FX_P8:-0} == 1 ]]; then
+    git -C mvk apply "$src/p8-encode.patch"
 fi
 cmake --build build --target translate MoltenVK --parallel 4
 for test in sets images bool; do build/translate "$test.spv" >"$test.fixed.metal"; done
