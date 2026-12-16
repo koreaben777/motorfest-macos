@@ -1,0 +1,48 @@
+--- a/host/launcher/Sources/steamac-vm/Clipboard.swift
++++ b/host/launcher/Sources/steamac-vm/Clipboard.swift
+@@ -228,7 +228,7 @@
+     ]
+ 
+     private let port: ClipboardPort
+-    private let pasteboard: NSPasteboard
++    private lazy var pasteboard = NSPasteboard.general
+     private var enabled: Bool
+     private var includeConcealed: Bool
+     private var appActive = true
+@@ -241,7 +241,7 @@
+             if !vmPaused { check() }
+         }
+     }
+-    private var lastChangeCount: Int
++    private var lastChangeCount = -1
+     /// changeCount whose concealed item was already logged as kept on the Mac.
+     private var loggedConcealed = -1
+     private var lastHash: UInt64?
+@@ -250,12 +250,11 @@
+     private var observers: [NSObjectProtocol] = []
+     private var subscriptions: [AnyCancellable] = []
+ 
+-    init(port: ClipboardPort, settings: LauncherSettings, pasteboard: NSPasteboard = .general) {
++    init(port: ClipboardPort, settings: LauncherSettings, pasteboard: NSPasteboard? = nil) {
+         self.port = port
+-        self.pasteboard = pasteboard
+         enabled = settings.shareClipboard
+         includeConcealed = settings.shareConcealedClipboard
+-        lastChangeCount = pasteboard.changeCount
++        if let pasteboard { self.pasteboard = pasteboard }
+         let nc = NotificationCenter.default
+         observers = [
+             nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+@@ -320,10 +319,11 @@
+ 
+     /// Send the pasteboard if it changed (`force`: even if its changeCount did not).
+     private func check(force: Bool = false) {
++        // Even changeCount waits synchronously for the macOS pasteboard service.
++        guard enabled, guestConnected, !vmPaused else { return }
+         let cc = pasteboard.changeCount
+         guard force || cc != lastChangeCount else { return }
+         lastChangeCount = cc
+-        guard enabled, guestConnected, !vmPaused else { return }
+         let types = pasteboard.types ?? []
+         if ClipboardSync.isConcealed(types) && !includeConcealed {
+             if loggedConcealed != cc {

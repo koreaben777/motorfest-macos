@@ -1,0 +1,139 @@
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
+@@ -168,11 +168,13 @@
+ 	uint64_t startTime = getPerformanceTimestamp();
+ 
+-	MTLCommandBufferDescriptor* mtlCmdBuffDesc = [MTLCommandBufferDescriptor new];	// temp retain
+-	mtlCmdBuffDesc.retainedReferences = retainRefs;
+-	if (getMVKConfig().debugMode) {
+-		mtlCmdBuffDesc.errorOptions |= MTLCommandBufferErrorOptionEncoderExecutionStatus;
++	if (!getMVKConfig().debugMode) {
++		mtlCmdBuff = retainRefs ? [_mtlQueue commandBuffer] : [_mtlQueue commandBufferWithUnretainedReferences];
++	} else {
++		MTLCommandBufferDescriptor* desc = [MTLCommandBufferDescriptor new];
++		desc.retainedReferences = retainRefs;
++		desc.errorOptions |= MTLCommandBufferErrorOptionEncoderExecutionStatus;
++		mtlCmdBuff = [_mtlQueue commandBufferWithDescriptor:desc];
++		[desc release];
+ 	}
+-	mtlCmdBuff = [_mtlQueue commandBufferWithDescriptor: mtlCmdBuffDesc];
+-	[mtlCmdBuffDesc release];														// temp release
+ 	// The device's allocations, per command buffer: the queue is shared by every VkDevice (STEAMAC-3)
+ 	_device->useResidencySet(mtlCmdBuff);
+@@ -553,8 +555,17 @@
+ 	MVKDevice* device = getDevice();
+ 	if (mtlCmdBuff) { device->beginMetalSubmission(); }
++	const double submitted = startTime ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9 : 0;
+ 	[mtlCmdBuff addCompletedHandler: ^(id<MTLCommandBuffer> mtlCB) {
+ 		addPerformanceInterval(getPerformanceStats().queue.mtlCommandBufferExecution, startTime);
+ 		if (signalCompletion) { this->finish(); }	// May delete this submission.
+ 		device->endMetalSubmission();
++		// The callback can run well after GPU execution. Never read the destroyed submission here.
++		if (submitted) {
++			const double begin = mtlCB.GPUStartTime, end = mtlCB.GPUEndTime;
++			if (begin >= submitted && end >= begin && end - submitted >= 0.012) {
++				fprintf(stderr, "perf: gpu-us %llu wait-ms=%.3f run-ms=%.3f\n",
++						(unsigned long long)(end * 1e6), (begin - submitted) * 1000, (end - begin) * 1000);
++			}
++		}
+ 	}];
+ 
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
+@@ -3508,8 +3508,7 @@
+ // Returns a shader library cache for the specified shader module key, creating it if necessary.
+ MVKShaderLibraryCache* MVKPipelineCache::getShaderLibraryCache(MVKShaderModuleKey smKey) {
+-	MVKShaderLibraryCache* slCache = _shaderCache[smKey];
++	MVKShaderLibraryCache*& slCache = _shaderCache[smKey];
+ 	if ( !slCache ) {
+ 		slCache = new MVKShaderLibraryCache(this);
+-		_shaderCache[smKey] = slCache;
+ 	}
+ 	return slCache;
+@@ -3720,5 +3719,5 @@
+ 					// compile is dropped (addShaderLibrary()) and its compile error is not kept.
+ 					VkResult prevResult = getConfigurationResult();
+-					if ( !slCache->addShaderLibrary(&shaderConversionConfig, resultInfo, compressedMSL) && prevResult == VK_SUCCESS ) {
++					if ( !slCache->addShaderLibrary(&shaderConversionConfig, resultInfo, std::move(compressedMSL), msl) && prevResult == VK_SUCCESS ) {
+ 						clearConfigurationResult();
+ 						reportWarning(VK_SUCCESS, "Dropped a pipeline cache entry whose MSL does not compile.");
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKShaderModule.h
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKShaderModule.h
+@@ -125,6 +125,7 @@
+ 	MVKShaderLibrary(MVKVulkanAPIDeviceObject* owner,
+ 					 const mvk::SPIRVToMSLConversionResultInfo& resultInfo,
+-					 const MVKCompressor<std::string> compressedMSL,
+-					 const std::vector<std::pair<uint32_t, MVKShaderMacroValue>>* specializationMacroDef = nullptr);
++					 MVKCompressor<std::string> compressedMSL,
++					 const std::vector<std::pair<uint32_t, MVKShaderMacroValue>>* specializationMacroDef = nullptr,
++					 const std::string* checkedMSL = nullptr);
+ 
+ 	MVKShaderLibrary(MVKVulkanAPIDeviceObject* owner,
+@@ -207,5 +208,5 @@
+ 	MVKShaderLibrary* addShaderLibrary(const mvk::SPIRVToMSLConversionConfiguration* pShaderConfig,
+ 									   const mvk::SPIRVToMSLConversionResultInfo& resultInfo,
+-									   const MVKCompressor<std::string> compressedMSL);
++									   MVKCompressor<std::string>&& compressedMSL, const std::string& msl);
+ 	void merge(MVKShaderLibraryCache* other);
+ 
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKShaderModule.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKShaderModule.mm
+@@ -262,6 +262,7 @@
+ MVKShaderLibrary::MVKShaderLibrary(MVKVulkanAPIDeviceObject* owner,
+ 								   const SPIRVToMSLConversionResultInfo& resultInfo,
+-								   const MVKCompressor<std::string> compressedMSL,
+-								   const vector<pair<uint32_t, MVKShaderMacroValue> >* specializationMacroDef) :
++								   MVKCompressor<std::string> compressedMSL,
++								   const vector<pair<uint32_t, MVKShaderMacroValue> >* specializationMacroDef,
++								   const std::string* checkedMSL) :
+ 	MVKBaseDeviceObject(owner->getDevice()),
+ 	_owner(owner),
+@@ -269,5 +270,10 @@
+ 
+ 	_shaderConversionResultInfo = resultInfo;
+-	_compressedMSL = compressedMSL;
++	_compressedMSL = std::move(compressedMSL);
++	// readData already validated and decompressed this entry. Macro specialization still needs its own source.
++	if (checkedMSL) {
++		compileLibrary(*checkedMSL, specializationMacroDef);
++		return;
++	}
+ 	string msl;
+ 	decompressMSL(msl);
+@@ -418,6 +424,6 @@
+ MVKShaderLibrary* MVKShaderLibraryCache::addShaderLibrary(const SPIRVToMSLConversionConfiguration* pShaderConfig,
+ 														  const SPIRVToMSLConversionResultInfo& resultInfo,
+-														  const MVKCompressor<std::string> compressedMSL) {
+-	MVKShaderLibrary* shLib = new MVKShaderLibrary(_owner, resultInfo, compressedMSL);
++														  MVKCompressor<std::string>&& compressedMSL, const std::string& msl) {
++	MVKShaderLibrary* shLib = new MVKShaderLibrary(_owner, resultInfo, std::move(compressedMSL), nullptr, &msl);
+ 	// Cached MSL that no longer compiles is dropped: the shader is converted again when it is used.
+ 	if ( !shLib->_mtlLibrary ) {
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
+@@ -4755,4 +4755,11 @@
+ 
+ void MVKDevice::updateActivityPerformance(MVKPerformanceTracker& activity, double currentValue) {
++	// Only emit slow stages in the instrumented trial. No shader data or object names.
++	if (_isPerformanceTracking && currentValue >= 12.0 && &activity != &_performanceStats.queue.frameInterval
++		&& &activity != &_performanceStats.device.gpuMemoryAllocated) {
++		fprintf(stderr, "perf: mvk-us %llu ms=%.3f %s\n",
++				(unsigned long long)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000),
++				currentValue, getActivityPerformanceDescription(activity, _performanceStats));
++	}
+ 	lock_guard<mutex> lock(_perfLock);
+ 
+@@ -4818,4 +4825,6 @@
+ 	logDuration(queue.retrieveMTLCommandBuffer);
+ 	logDuration(queue.commandBufferEncoding);
++	logDuration(queue.waitSubmitCommandBuffers);
++	logDuration(queue.waitPresentSwapchains);
+ 	logDuration(queue.submitCommandBuffers);
+ 	logDuration(queue.mtlCommandBufferExecution);
+@@ -4857,4 +4866,6 @@
+ 	ifActivityReturnName(queue.retrieveMTLCommandBuffer,           "Retrieve a MTLCommandBuffer");
+ 	ifActivityReturnName(queue.commandBufferEncoding,              "Encode VkCommandBuffer to MTLCommandBuffer");
++	ifActivityReturnName(queue.waitSubmitCommandBuffers,        "Wait for command buffer encoding");
++	ifActivityReturnName(queue.waitPresentSwapchains,           "Wait for swapchain presentation");
+ 	ifActivityReturnName(queue.submitCommandBuffers,               "vkQueueSubmit() encoding to MTLCommandBuffers");
+ 	ifActivityReturnName(queue.mtlCommandBufferExecution,          "Execute a MTLCommandBuffer on GPU");

@@ -1,0 +1,117 @@
+--- a/MoltenVK/MoltenVK/Commands/MVKCmdPipeline.mm
++++ b/MoltenVK/MoltenVK/Commands/MVKCmdPipeline.mm
+@@ -316,6 +316,10 @@
+ 
+ 	_pipelineBindPoint = pipelineBindPoint;
+ 	_pipelineLayout = (MVKPipelineLayout*)layout;
++	// Venus can pad sparse binds with null handles. Keep interior slots at their original indices.
++	setCount = firstSet < kMVKMaxDescriptorSetCount ? std::min(setCount, kMVKMaxDescriptorSetCount - firstSet) : 0;
++	while (setCount && !pDescriptorSets[setCount - 1]) { --setCount; }
++	while (setCount && !*pDescriptorSets) { ++pDescriptorSets; ++firstSet; --setCount; }
+ 	_firstSet = firstSet;
+ 
+ 	_pipelineLayout->retain();
+--- a/MoltenVK/MoltenVK/Commands/MVKCommandEncoderState.mm
++++ b/MoltenVK/MoltenVK/Commands/MVKCommandEncoderState.mm
+@@ -667,15 +667,6 @@
+                            const MVKResourceBinder& RESTRICT binder) {
+ 	bool didUseResource = false;
+ 	for (const MVKDescriptorBindOperation& op : ops) {
+-		MVKDescriptorSet* set = common._descriptorSets[op.set];
+-		uint32_t target = op.target;
+-		MVKDescriptorSetLayout* setLayout = common._layout->getDescriptorSetLayout(op.set);
+-		const MVKDescriptorBinding& binding = setLayout->bindings()[op.bindingIdx];
+-		const char* src = set->cpuBuffer + binding.cpuOffset + op.offset();
+-		const uint32_t* dynOffs = implicitBufferData.dynamicOffsets.data() + op.target2;
+-		uint32_t count = binding.isVariable() ? set->variableDescriptorCount : binding.descriptorCount;
+-		size_t stride = descriptorCPUSize(binding.cpuLayout);
+-
+ 		if (isUseResource(op.opcode)) {
+ 			// Unlike binds, useResource can't be undone by binding something else
+ 			// So we can store a list of which resources have been used in a bit array and use that to early exit on repeat binds
+@@ -685,6 +676,15 @@
+ 			didUseResource = true;
+ 		}
+ 
++		MVKDescriptorSet* set = common._descriptorSets[op.set];
++		uint32_t target = op.target;
++		MVKDescriptorSetLayout* setLayout = common._layout->getDescriptorSetLayout(op.set);
++		const MVKDescriptorBinding& binding = setLayout->bindings()[op.bindingIdx];
++		const char* src = set->cpuBuffer + binding.cpuOffset + op.offset();
++		const uint32_t* dynOffs = implicitBufferData.dynamicOffsets.data() + op.target2;
++		uint32_t count = binding.isVariable() ? set->variableDescriptorCount : binding.descriptorCount;
++		size_t stride = descriptorCPUSize(binding.cpuLayout);
++
+ 		switch (op.opcode) {
+ #define CASE(x) case MVKDescriptorBindOperationCode::x: \
+ 				executeBindOp<MVKDescriptorBindOperationCode::x>( \
+@@ -1194,9 +1194,6 @@
+ 	for (uint32_t i = 0; i <= kMVKShaderStageFragment; i++) {
+ 		MVKShaderStage stage = static_cast<MVKShaderStage>(i);
+ 		::bindDescriptorSets(_implicitBufferData[stage], stage, layout, firstSet, setCount, sets, dynamicOffsetCount, dynamicOffsets);
+-	}
+-	for (uint32_t i = 0; i < setCount; i++) {
+-		if (sets[i]) { _descriptorSets[firstSet + i] = sets[i]; }
+ 	}
+ }
+ 
+@@ -1211,9 +1208,6 @@
+ 	const uint32_t* dynamicOffsets)
+ {
+ 	::bindDescriptorSets(_implicitBufferData, kMVKShaderStageCompute, layout, firstSet, setCount, sets, dynamicOffsetCount, dynamicOffsets);
+-	for (uint32_t i = 0; i < setCount; i++) {
+-		if (sets[i]) { _descriptorSets[firstSet + i] = sets[i]; }
+-	}
+ }
+ 
+ #pragma mark - MVKMetalGraphicsCommandEncoderState
+@@ -1998,13 +1992,33 @@
+ 	// Sets past maxBoundDescriptorSets have no slot in the encoder, and no pipeline that uses them can be created.
+ 	if (firstSet >= kMVKMaxDescriptorSetCount) { return; }
+ 	setCount = std::min(setCount, kMVKMaxDescriptorSetCount - firstSet);
+-	auto affected = MVKStaticBitSet<kMVKMaxDescriptorSetCount>::range(firstSet, firstSet + setCount);
+-	applyToActiveMTLState(bindPoint, [affected](auto& mtl){
+-		invalidateDescriptorSetImplicitBuffers(mtl);
++	auto* state = getVkEncoderState(bindPoint);
++	if (!state || !setCount) { return; }
++	MVKStaticBitSet<kMVKMaxDescriptorSetCount> affected;
++	bool usesDirectBindings = false;
++	for (uint32_t i = 0; i < setCount; ++i) {
++		if (!sets[i]) { continue; }
++		const uint32_t idx = firstSet + i;
++		state->_descriptorSets[idx] = sets[i];
++		affected.set(idx);
++		// Argument buffers already contain their sizes and texture offsets.
++		if (!usesDirectBindings && layout->getDescriptorSetLayout(idx)->argBufMode() == MVKArgumentBufferMode::Off) {
++			usesDirectBindings = true;
++		}
++	}
++	if (affected.areAllBitsClear()) { return; }
++	// Only direct bindings update size/texture tables. Argument buffers may still change offsets.
++	applyToActiveMTLState(bindPoint, [affected, usesDirectBindings, dynamicOffsetCount](auto& mtl){
++		if (usesDirectBindings) {
++			invalidateDescriptorSetImplicitBuffers(mtl);
++		} else if (dynamicOffsetCount) {
++			invalidateImplicitBuffer(mtl, MVKNonVolatileImplicitBuffer::DynamicOffset);
++		}
+ 		for (MVKStageResourceBits& exists : mtl.exists()) {
+ 			exists.descriptorSetData.clearAllIn(affected);
+ 		}
+ 	});
++	if (!usesDirectBindings && !dynamicOffsetCount) { return; }
+ 	if (bindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS) {
+ 		_vkGraphics.bindDescriptorSets(layout, firstSet, setCount, sets, dynamicOffsetCount, dynamicOffsets);
+ 	} else if (bindPoint == VK_PIPELINE_BIND_POINT_COMPUTE) {
+--- a/MoltenVKShaderConverter/MoltenVKShaderConverter/SPIRVToMSLConverter.cpp
++++ b/MoltenVKShaderConverter/MoltenVKShaderConverter/SPIRVToMSLConverter.cpp
+@@ -221,6 +221,10 @@
+ 			!containsMatching(other.resourceBindings, rb)) { return false; }
+     }
+ 
++	// A static shader cannot serve a later dynamic layout, even for identical SPIR-V.
++	const auto thisStage = [this](const DescriptorBinding& db) { return db.stage == options.entryPointStage; };
++	if (std::count_if(dynamicBufferDescriptors.begin(), dynamicBufferDescriptors.end(), thisStage) !=
++		std::count_if(other.dynamicBufferDescriptors.begin(), other.dynamicBufferDescriptors.end(), thisStage)) { return false; }
+ 	for (const auto& db : dynamicBufferDescriptors) {
+ 		if (db.stage == options.entryPointStage &&
+ 			!containsMatching(other.dynamicBufferDescriptors, db)) { return false; }

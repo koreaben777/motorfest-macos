@@ -1,0 +1,20 @@
+; SPIR-V 변환기만 검사한다. 사용자 정의 bool 벡터 인터페이스는 Vulkan에 제출하지 않는다.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint Vertex %main "main" %out
+OpDecorate %out Location 6
+OpDecorate %out Flat
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%bool = OpTypeBool
+%v2 = OpTypeVector %bool 2
+%yes = OpConstantTrue %bool
+%no = OpConstantFalse %bool
+%pair = OpConstantComposite %v2 %yes %no
+%ptr = OpTypePointer Output %v2
+%out = OpVariable %ptr Output
+%main = OpFunction %void None %fn
+%block = OpLabel
+OpStore %out %pair
+OpReturn
+OpFunctionEnd

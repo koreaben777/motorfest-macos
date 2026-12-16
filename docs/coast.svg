@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 194" width="1080" height="194">
+  <title>TCM on macOS — Apple silicon driving tests</title>
+  <defs>
+    <linearGradient id="sky"><stop stop-color="#0b1632"/><stop offset=".45" stop-color="#192656"/><stop offset="1" stop-color="#fa6966"/></linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff59a"/><stop offset="1" stop-color="#ff8644"/></linearGradient>
+  </defs>
+  <rect width="1080" height="194" fill="url(#sky)"/>
+  <circle cx="827" cy="105" r="83" fill="url(#sun)"/>
+  <path fill="#553269" d="M450 154 638 58 665 65 682 57 790 121 927 100 1045 42 1080 49V194H450Z"/>
+  <path fill="#171c40" d="M410 194 566 124 627 97 656 104 676 99 799 137 949 117 1080 69V194Z"/>
+  <path fill="#0a1028" d="M402 194 574 142 670 130 794 146 958 135 1080 103V194Z"/>
+  <path fill="#56678b" d="M552 194Q617 166 800 159T771 141Q1020 156 861 166T801 194Z"/>
+  <path fill="none" stroke="#ffcf60" stroke-width="3" stroke-dasharray="42 19" d="M656 194Q681 174 829 163T834 146"/>
+  <g font-family="Helvetica,Arial,sans-serif" font-weight="bold">
+    <text x="48" y="99" fill="white" font-size="63" letter-spacing="-2">TCM on macOS</text>
+    <text x="52" y="142" fill="#76e6e2" font-size="17" letter-spacing="4">APPLE SILICON  /  DRIVING TESTS</text>
+  </g>
+</svg>

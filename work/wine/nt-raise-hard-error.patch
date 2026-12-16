@@ -1,0 +1,248 @@
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+index f1af6b5..4205c75 100644
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -77,13 +77,16 @@
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+ #include "windef.h"
++#include "winbase.h"
+ #include "winternl.h"
++#include "ntuser.h"
+ #include "ddk/wdm.h"
+ #include "wine/asm.h"
+ #include "unix_private.h"
+ #include "wine/debug.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(ntdll);
++WINE_DECLARE_DEBUG_CHANNEL(harderror);
+ 
+ #pragma pack(push,1)
+ 
+@@ -5112,6 +5115,116 @@ NTSTATUS WINAPI NtDisplayString( UNICODE_STRING *string )
+ }
+ 
+ 
++#define HARDERROR_OVERRIDE_ERRORMODE 0x10000000
++/* the callback packet is copied to the user stack; longer messages are refused, never cut */
++#define HARDERROR_MAX_TEXT    2048
++#define HARDERROR_MAX_CAPTION 256
++
++static LONG service_notification_active;
++
++static HARDERROR_RESPONSE get_hard_error_response( INT id )
++{
++    switch (id)
++    {
++    case IDOK:       return ResponseOk;
++    case IDCANCEL:   return ResponseCancel;
++    case IDABORT:    return ResponseAbort;
++    case IDRETRY:    return ResponseRetry;
++    case IDIGNORE:   return ResponseIgnore;
++    case IDYES:      return ResponseYes;
++    case IDNO:       return ResponseNo;
++    case IDTRYAGAIN: return ResponseTryAgain;
++    case IDCONTINUE: return ResponseContinue;
++    default:         return ResponseNotHandled;
++    }
++}
++
++/* debugstr_wn() cuts long strings, so print them in short numbered pieces */
++static void trace_hard_error_string( const char *name, const WCHAR *str, UINT len )
++{
++    UINT pos = 0;
++
++    do TRACE_(harderror)( "%s[%u] %s\n", name, pos, debugstr_wn( str + pos, min( len - pos, 32 ) ));
++    while ((pos += 32) < len);
++}
++
++/* STATUS_SERVICE_NOTIFICATION parameters: text, caption, MB_* style, timeout.
++ * Returns TRUE only when the message box was shown and the answer stored. */
++static BOOL raise_service_notification( NTSTATUS status, ULONG count, ULONG params_mask, void **params,
++                                        HARDERROR_RESPONSE_OPTION option, HARDERROR_RESPONSE *response )
++{
++    static const UINT max_len[2] = { HARDERROR_MAX_TEXT, HARDERROR_MAX_CAPTION };
++    struct service_notification_params *buffer;
++    ULONG_PTR args[4] = { 0, 0, MB_OK, 0xffffffff /* INFINITE */ };
++    UNICODE_STRING str[2];
++    UINT len[2], mode = 0, i;
++    ULONG size, ret_len;
++    void *ret_ptr, *callback = NULL;
++    HARDERROR_RESPONSE answer;
++    INT id;
++    BOOL ret = FALSE;
++
++    /* the buttons come from the style; never treat a shutdown request as a message */
++    if ((ULONG)option > OptionYesNoCancel) return FALSE;
++    if (count < 2 || count > ARRAY_SIZE(args) || params_mask != 3) return FALSE;
++    size = count * sizeof(args[0]);
++    if (virtual_uninterrupted_read_memory( params, args, size ) != size) return FALSE;
++    if ((args[2] & MB_TYPEMASK) > MB_CANCELTRYCONTINUE) return FALSE;
++    for (i = 0; i < 2; i++)
++    {
++        if (virtual_uninterrupted_read_memory( (void *)args[i], &str[i], sizeof(str[i]) ) != sizeof(str[i]))
++            return FALSE;
++        if ((str[i].Length & 1) || str[i].Length > str[i].MaximumLength) return FALSE;
++        if ((len[i] = str[i].Length / sizeof(WCHAR)) > max_len[i]) return FALSE;
++    }
++
++    size = offsetof( struct service_notification_params, strings[len[0] + len[1] + 2] );
++    if (!(buffer = calloc( 1, size ))) return FALSE;
++    buffer->style = args[2];
++    buffer->text_len = len[0];
++    buffer->caption_len = len[1];
++    if (virtual_uninterrupted_read_memory( str[0].Buffer, buffer->strings, len[0] * sizeof(WCHAR) ) != len[0] * sizeof(WCHAR) ||
++        virtual_uninterrupted_read_memory( str[1].Buffer, buffer->strings + len[0] + 1, len[1] * sizeof(WCHAR) ) != len[1] * sizeof(WCHAR))
++        goto done;
++    /* an embedded null would show a cut message */
++    if (wcslen( buffer->strings ) != len[0] || wcslen( buffer->strings + len[0] + 1 ) != len[1]) goto done;
++
++    /* message contents only on an explicitly enabled channel */
++    if (TRACE_ON(harderror))
++    {
++        TRACE_(harderror)( "style %#x timeout %#x text %u caption %u chars\n", buffer->style, (UINT)args[3], len[0], len[1] );
++        trace_hard_error_string( "text", buffer->strings, len[0] );
++        trace_hard_error_string( "caption", buffer->strings + len[0] + 1, len[1] );
++    }
++
++    /* shortcut: MessageBox has no timeout, so a finite one is not shown rather than waiting forever */
++    if ((UINT)args[3] != 0xffffffff) goto done;
++    if (!(status & HARDERROR_OVERRIDE_ERRORMODE))
++    {
++        NtQueryInformationProcess( NtCurrentProcess(), ProcessDefaultHardErrorMode, &mode, sizeof(mode), NULL );
++        if ((mode & 1 /* SEM_FAILCRITICALERRORS */) ||
++            (NtCurrentTeb()->HardErrorMode & 0x10 /* RTL_SEM_FAILCRITICALERRORS */))
++            goto done;
++    }
++    /* user32 must be loaded and know this callback; wow64 user32 is not handled */
++    if (is_wow64() || !NtCurrentTeb()->Peb->KernelCallbackTable) goto done;
++    if (virtual_uninterrupted_read_memory( (void **)NtCurrentTeb()->Peb->KernelCallbackTable + NtUserServiceNotification,
++                                           &callback, sizeof(callback) ) != sizeof(callback) || !callback)
++        goto done;
++    if (!virtual_check_buffer_for_write( response, sizeof(*response) )) goto done;
++    /* one box at a time, also against reentry from its message loop */
++    if (InterlockedCompareExchange( &service_notification_active, 1, 0 )) goto done;
++
++    if (!KeUserModeCallback( NtUserServiceNotification, buffer, size, &ret_ptr, &ret_len ) &&
++        ret_len == sizeof(id) && virtual_uninterrupted_read_memory( ret_ptr, &id, sizeof(id) ) == sizeof(id) &&
++        (answer = get_hard_error_response( id )) != ResponseNotHandled)
++        ret = !virtual_uninterrupted_write_memory( response, &answer, sizeof(answer) );
++    InterlockedExchange( &service_notification_active, 0 );
++done:
++    free( buffer );
++    return ret;
++}
++
+ /******************************************************************************
+  *              NtRaiseHardError  (NTDLL.@)
+  */
+@@ -5119,6 +5232,10 @@ NTSTATUS WINAPI NtRaiseHardError( NTSTATUS status, ULONG count,
+                                   ULONG params_mask, void **params,
+                                   HARDERROR_RESPONSE_OPTION option, HARDERROR_RESPONSE *response )
+ {
++    if ((status & ~HARDERROR_OVERRIDE_ERRORMODE) == STATUS_SERVICE_NOTIFICATION &&
++        raise_service_notification( status, count, params_mask, params, option, response ))
++        return STATUS_SUCCESS;
++
+     FIXME( "%#08x %u %#x %p %u %p: stub\n", status, count, params_mask, params, option, response );
+     return STATUS_NOT_IMPLEMENTED;
+ }
+diff --git a/dlls/user32/user_main.c b/dlls/user32/user_main.c
+index c7e4ddf..55d9f8f 100644
+--- a/dlls/user32/user_main.c
++++ b/dlls/user32/user_main.c
+@@ -190,6 +190,32 @@ static NTSTATUS WINAPI User32DragDropPost( void *args, ULONG size )
+     return STATUS_SUCCESS;
+ }
+ 
++static NTSTATUS WINAPI User32ServiceNotification( void *args, ULONG size )
++{
++    const struct service_notification_params *params = args;
++    const ULONG header = offsetof( struct service_notification_params, strings );
++    USEROBJECTFLAGS flags;
++    const WCHAR *caption;
++    INT ret;
++
++    if (size < header || (size - header) / sizeof(WCHAR) < (ULONG64)params->text_len + params->caption_len + 2)
++        return STATUS_INVALID_PARAMETER;
++    caption = params->strings + params->text_len + 1;
++    if (params->strings[params->text_len] || caption[params->caption_len]) return STATUS_INVALID_PARAMETER;
++
++    /* only an interactive window station can show it */
++    if (!NtUserGetObjectInformation( NtUserGetProcessWindowStation(), UOI_FLAGS, &flags, sizeof(flags), NULL ) ||
++        !(flags.dwFlags & WSF_VISIBLE))
++        return STATUS_UNSUCCESSFUL;
++
++    /* never pass the service flags back to MessageBox, so it cannot route here again;
++     * winuser.h has the NT 3.x MB_SERVICE_NOTIFICATION, which is MB_TOPMOST */
++    ret = MessageBoxW( 0, params->strings, caption,
++                       params->style & ~(0x00200000 /* MB_SERVICE_NOTIFICATION */ | MB_DEFAULT_DESKTOP_ONLY) );
++    if (ret <= 0) return STATUS_UNSUCCESSFUL;
++    return NtCallbackReturn( &ret, sizeof(ret), STATUS_SUCCESS );
++}
++
+ C_ASSERT( NtUserCallCount <= 256 );
+ 
+ static KERNEL_CALLBACK_PROC kernel_callback_table[256] =
+diff --git a/dlls/wow64win/user.c b/dlls/wow64win/user.c
+index 5888dc2..a2915e8 100644
+--- a/dlls/wow64win/user.c
++++ b/dlls/wow64win/user.c
+@@ -1505,6 +1505,12 @@ static NTSTATUS WINAPI wow64_NtUserDragDropPost( void *arg, ULONG size )
+     return dispatch_callback( NtUserDragDropPost, params32, size );
+ }
+ 
++static NTSTATUS WINAPI wow64_NtUserServiceNotification( void *arg, ULONG size )
++{
++    /* ntdll does not raise it in wow64 processes */
++    return STATUS_NOT_SUPPORTED;
++}
++
+ ntuser_callback user_callbacks[NtUserCallCount] =
+ {
+ #define USER32_CALLBACK_ENTRY(name) wow64_NtUser##name,
+diff --git a/include/ntuser.h b/include/ntuser.h
+index 0011fa0..483d846 100644
+--- a/include/ntuser.h
++++ b/include/ntuser.h
+@@ -96,7 +96,8 @@ struct user_entry
+     USER32_CALLBACK_ENTRY(DragDropLeave) \
+     USER32_CALLBACK_ENTRY(DragDropDrag) \
+     USER32_CALLBACK_ENTRY(DragDropDrop) \
+-    USER32_CALLBACK_ENTRY(DragDropPost)
++    USER32_CALLBACK_ENTRY(DragDropPost) \
++    USER32_CALLBACK_ENTRY(ServiceNotification)
+ 
+ enum
+ {
+@@ -119,6 +120,15 @@ static inline NTSTATUS KeUserDispatchCallback( const struct dispatch_callback_pa
+     return KeUserModeCallback( NtUserCallDispatchCallback, params, len, ret_ptr, ret_len );
+ }
+ 
++/* NtUserServiceNotification params */
++struct service_notification_params
++{
++    UINT  style;        /* MB_* flags */
++    UINT  text_len;     /* in WCHARs, without the terminator */
++    UINT  caption_len;  /* in WCHARs, without the terminator */
++    WCHAR strings[1];   /* null-terminated text, then null-terminated caption */
++};
++
+ /* TEB thread info, not compatible with Windows */
+ struct ntuser_thread_info
+ {
+diff --git a/include/winternl.h b/include/winternl.h
+index 75cb0f0..123a266 100644
+--- a/include/winternl.h
++++ b/include/winternl.h
+@@ -3869,7 +3869,9 @@ typedef enum _HARDERROR_RESPONSE {
+   ResponseNo,
+   ResponseOk,
+   ResponseRetry,
+-  ResponseYes
++  ResponseYes,
++  ResponseTryAgain,
++  ResponseContinue
+ } HARDERROR_RESPONSE, *PHARDERROR_RESPONSE;
+ 
+ typedef enum _SYSDBG_COMMAND {

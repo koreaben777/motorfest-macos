@@ -1,0 +1,92 @@
+--- a/dlls/winevulkan/make_vulkan
++++ b/dlls/winevulkan/make_vulkan
+@@ -802,11 +802,35 @@
+         else:
+             func_prefix = "{0}->p_".format(self.params[0].dispatch_table(params_prefix, conv))
+ 
++        if not conv:
++            before = {
++                'vkCreateImageView': 'FX_EVENT("view", params->pCreateInfo->image, 0, params->pCreateInfo->format, params->pCreateInfo->subresourceRange.aspectMask);',
++                'vkDestroyImageView': 'FX_EVENT("dropview", params->imageView, 0, 0, 0);',
++                'vkDestroyImage': 'FX_EVENT("drop", params->image, 0, 0, 0);',
++                'vkDestroySwapchainKHR': 'FX_EVENT("dropswap", params->swapchain, 0, 0, 0);',
++                'vkDestroyDevice': 'FX_EVENT("end", 0, 0, 0, 0);',
++            }
++            if self.name in before:
++                body += "    " + before[self.name] + "\n"
++
+         # Call the host Vulkan function.
+         if self.type == "void":
+             body += "    {0}{1}({2});\n".format(func_prefix, self.name, params)
+         else:
+             body += "    {0}result = {1}{2}({3});\n".format(params_prefix, func_prefix, self.name, params)
++
++        if not conv:
++            after = {
++                'vkCreateImage': 'if (!params->result) FX_EVENT("image", *params->pImage, 0, params->pCreateInfo->format, params->pCreateInfo->usage);',
++                'vkCreateImageView': 'if (!params->result) FX_EVENT("built", *params->pView, params->pCreateInfo->image, params->pCreateInfo->format, 0);',
++                'vkGetSwapchainImagesKHR': ('if (params->pSwapchainImages && (params->result == VK_SUCCESS || params->result == VK_INCOMPLETE))\n'
++                                            '        for (unsigned int i = 0; i < *params->pSwapchainImageCount; ++i)\n'
++                                            '            FX_EVENT("swap", params->pSwapchainImages[i], params->swapchain, 0, 0);'),
++            }
++            if self.name in after:
++                body += "    " + after[self.name] + "\n"
++            if self.name in ('vkCreateImage', 'vkCreateImageView'):
++                body += '    if (params->result) FX_EVENT("fail", 0, 0, params->result, %u);\n' % (self.name == 'vkCreateImageView')
+ 
+         # Call any host_to_win conversion calls.
+         for p in self.params:
+@@ -2499,6 +2523,8 @@
+ 
+         f.write("WINE_DEFAULT_DEBUG_CHANNEL(vulkan);\n\n")
+ 
++        f.write('#include "fx_image.h"\n\n')
++
+         # Create thunks for instance and device functions.
+         # Global functions don't go through the thunks.
+         thunks = ""
+--- /dev/null
++++ b/dlls/winevulkan/fx_image.h
+@@ -0,0 +1,42 @@
++/* Diagnostic build only. No handle values or image contents leave this process. */
++#ifdef _WIN64
++#include <pthread.h>
++WINE_DECLARE_DEBUG_CHANNEL(fximg);
++
++static unsigned int fx_id(uint64_t key)
++{
++    static struct { uint64_t key; unsigned int id; } ids[131072];
++    static unsigned int next;
++    unsigned int slot, n;
++    if (!key) return 0;
++    slot = (key * 0x9e3779b97f4a7c15ULL) >> 47;
++    for (n = 0; n < ARRAY_SIZE(ids); ++n)
++    {
++        if (ids[slot].key == key) return ids[slot].id;
++        if (!ids[slot].key)
++        {
++            ids[slot].key = key;
++            return ids[slot].id = ++next;
++        }
++        slot = (slot + 1) % ARRAY_SIZE(ids);
++    }
++    return 0; /* shortcut: bounded table. The reader rejects zero object IDs. */
++}
++
++static void fx_event(const char *kind, uint64_t device, uint64_t key, uint64_t parent,
++                     unsigned int format, unsigned int flags)
++{
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++    static unsigned int sequence;
++    unsigned int dev, obj, ref;
++    pthread_mutex_lock(&lock);
++    dev = fx_id(device);
++    obj = fx_id(key);
++    ref = fx_id(parent);
++    TRACE_(fximg)("evt %u %s %u %u %u %u %u\n", ++sequence, kind, dev, obj, ref, format, flags);
++    pthread_mutex_unlock(&lock);
++}
++
++#define FX_EVENT(kind, obj, ref, fmt, flags) do { if (TRACE_ON(fximg)) \
++    fx_event(kind, (uint64_t)params->device, (uint64_t)(obj), (uint64_t)(ref), (fmt), (flags)); } while (0)
++#endif

@@ -1,0 +1,127 @@
+--- a/MoltenVK/MoltenVK/Commands/MVKCmdPipeline.mm
++++ b/MoltenVK/MoltenVK/Commands/MVKCmdPipeline.mm
+@@ -190,5 +190,9 @@
+ 		cmdEncoder->endCurrentMetalEncoding();
+ 
++		// setBarrier only writes fence slots. Each resource barrier is still applied below.
++		const MVKPipelineBarrier* prev = nullptr;
+ 		for (auto& b : _barriers) {
++			if (prev && b.srcStageMask == prev->srcStageMask && b.dstStageMask == prev->dstStageMask) { continue; }
++			prev = &b;
+ 			uint64_t sourceStageMask = mvkPipelineStageFlagsToBarrierStages(b.srcStageMask), destStageMask = mvkPipelineStageFlagsToBarrierStages(b.dstStageMask);
+ 			cmdEncoder->setBarrier(sourceStageMask, destStageMask);
+@@ -313,15 +317,11 @@
+ 													   uint32_t setCount,
+ 													   const VkDescriptorSet* pDescriptorSets) {
+-	if (_pipelineLayout) { _pipelineLayout->release(); }
+-
++	if (_pipelineLayout != (MVKPipelineLayout*)layout) {
++		if (_pipelineLayout) { _pipelineLayout->release(); }
++		_pipelineLayout = (MVKPipelineLayout*)layout;
++		_pipelineLayout->retain();
++	}
+ 	_pipelineBindPoint = pipelineBindPoint;
+-	_pipelineLayout = (MVKPipelineLayout*)layout;
+-	// Venus can pad sparse binds with null handles. Keep interior slots at their original indices.
+-	setCount = firstSet < kMVKMaxDescriptorSetCount ? std::min(setCount, kMVKMaxDescriptorSetCount - firstSet) : 0;
+-	while (setCount && !pDescriptorSets[setCount - 1]) { --setCount; }
+-	while (setCount && !*pDescriptorSets) { ++pDescriptorSets; ++firstSet; --setCount; }
+ 	_firstSet = firstSet;
+-
+-	_pipelineLayout->retain();
+ 
+ 	// Add the descriptor sets
+--- a/MoltenVK/MoltenVK/Vulkan/vulkan.mm
++++ b/MoltenVK/MoltenVK/Vulkan/vulkan.mm
+@@ -1539,5 +1539,5 @@
+ }
+ 
+-MVK_PUBLIC_VULKAN_SYMBOL void vkCmdBindDescriptorSets(
++static inline void recordDescriptorSets(
+     VkCommandBuffer                             commandBuffer,
+     VkPipelineBindPoint                         pipelineBindPoint,
+@@ -1548,6 +1548,9 @@
+     uint32_t                                    dynamicOffsetCount,
+     const uint32_t*                             pDynamicOffsets) {
+-	
+-	MVKTraceVulkanCallStart();
++	// Venus can pad sparse binds with null handles. Keep interior slots at their original indices.
++	setCount = firstSet < kMVKMaxDescriptorSetCount ? std::min(setCount, kMVKMaxDescriptorSetCount - firstSet) : 0;
++	while (setCount && !pDescriptorSets[setCount - 1]) { --setCount; }
++	while (setCount && !*pDescriptorSets) { ++pDescriptorSets; ++firstSet; --setCount; }
++	if (!setCount) { return; }
+ 	if (dynamicOffsetCount) {
+ 		MVKAddCmdFromThreshold(BindDescriptorSetsDynamic, setCount, 4, commandBuffer, pipelineBindPoint, layout,
+@@ -1557,4 +1560,18 @@
+ 				  firstSet, setCount, pDescriptorSets);
+ 	}
++}
++
++MVK_PUBLIC_VULKAN_SYMBOL void vkCmdBindDescriptorSets(
++    VkCommandBuffer                             commandBuffer,
++    VkPipelineBindPoint                         pipelineBindPoint,
++    VkPipelineLayout                            layout,
++    uint32_t                                    firstSet,
++    uint32_t                                    setCount,
++    const VkDescriptorSet*                      pDescriptorSets,
++    uint32_t                                    dynamicOffsetCount,
++    const uint32_t*                             pDynamicOffsets) {
++	MVKTraceVulkanCallStart();
++	recordDescriptorSets(commandBuffer, pipelineBindPoint, layout, firstSet, setCount, pDescriptorSets,
++						 dynamicOffsetCount, pDynamicOffsets);
+ 	MVKTraceVulkanCallEnd();
+ }
+@@ -2975,28 +2992,11 @@
+ 	// the binding operation still affects all stages corresponding to the given pipeline bind point(s)
+ 	// as if the equivalent original version of this command had been called with the same parameters.
+-	if (pBindDescriptorSetsInfo->stageFlags & VK_SHADER_STAGE_ALL_GRAPHICS) {
+-		if (pBindDescriptorSetsInfo->dynamicOffsetCount) {
+-			MVKAddCmdFromThreshold(BindDescriptorSetsDynamic, pBindDescriptorSetsInfo->descriptorSetCount, 4, commandBuffer,
+-					VK_PIPELINE_BIND_POINT_GRAPHICS, pBindDescriptorSetsInfo->layout, pBindDescriptorSetsInfo->firstSet,
+-					pBindDescriptorSetsInfo->descriptorSetCount, pBindDescriptorSetsInfo->pDescriptorSets, pBindDescriptorSetsInfo->dynamicOffsetCount,
+-					pBindDescriptorSetsInfo->pDynamicOffsets);
+-		} else {
+-			MVKAddCmdFrom2Thresholds(BindDescriptorSetsStatic, pBindDescriptorSetsInfo->descriptorSetCount, 1, 4, commandBuffer,
+-					VK_PIPELINE_BIND_POINT_GRAPHICS, pBindDescriptorSetsInfo->layout, pBindDescriptorSetsInfo->firstSet,
+-					pBindDescriptorSetsInfo->descriptorSetCount, pBindDescriptorSetsInfo->pDescriptorSets);
+-		}
+-	}
+-	if (pBindDescriptorSetsInfo->stageFlags & VK_SHADER_STAGE_COMPUTE_BIT) {
+-		if (pBindDescriptorSetsInfo->dynamicOffsetCount) {
+-			MVKAddCmdFromThreshold(BindDescriptorSetsDynamic, pBindDescriptorSetsInfo->descriptorSetCount, 4, commandBuffer,
+-					VK_PIPELINE_BIND_POINT_COMPUTE, pBindDescriptorSetsInfo->layout, pBindDescriptorSetsInfo->firstSet,
+-					pBindDescriptorSetsInfo->descriptorSetCount, pBindDescriptorSetsInfo->pDescriptorSets, pBindDescriptorSetsInfo->dynamicOffsetCount,
+-					pBindDescriptorSetsInfo->pDynamicOffsets);
+-		} else {
+-			MVKAddCmdFrom2Thresholds(BindDescriptorSetsStatic, pBindDescriptorSetsInfo->descriptorSetCount, 1, 4, commandBuffer,
+-					VK_PIPELINE_BIND_POINT_COMPUTE, pBindDescriptorSetsInfo->layout, pBindDescriptorSetsInfo->firstSet,
+-					pBindDescriptorSetsInfo->descriptorSetCount, pBindDescriptorSetsInfo->pDescriptorSets);
+-		}
+-	}
++	const auto& info = *pBindDescriptorSetsInfo;
++	auto record = [&](VkPipelineBindPoint point) {
++		recordDescriptorSets(commandBuffer, point, info.layout, info.firstSet, info.descriptorSetCount,
++							 info.pDescriptorSets, info.dynamicOffsetCount, info.pDynamicOffsets);
++	};
++	if (info.stageFlags & VK_SHADER_STAGE_ALL_GRAPHICS) { record(VK_PIPELINE_BIND_POINT_GRAPHICS); }
++	if (info.stageFlags & VK_SHADER_STAGE_COMPUTE_BIT) { record(VK_PIPELINE_BIND_POINT_COMPUTE); }
+ 	MVKTraceVulkanCallEnd();
+ }
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKRenderPass.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKRenderPass.mm
+@@ -476,4 +476,15 @@
+ 														  const MVKArrayRef<MVKImageView*> attachments) {
+ 
++	// Avoid copying both reference arrays for an identity map. Dynamic attachments alternate color and resolve.
++	if (colorAttLocs.size() == _colorAttachments.size() && colorAttLocs.size() == _resolveAttachments.size()
++		&& colorAttLocs.size() <= attachments.size() / 2) {
++		uint32_t i = 0;
++		for (; i < colorAttLocs.size() && colorAttLocs[i] == i; ++i) {
++			const uint32_t c = i * 2, r = c + 1;
++			if (_colorAttachments[i].attachment != (attachments[c] ? c : VK_ATTACHMENT_UNUSED) ||
++				_resolveAttachments[i].attachment != (attachments[r] ? r : VK_ATTACHMENT_UNUSED)) { return true; }
++		}
++		if (i == colorAttLocs.size()) { return false; }
++	}
+ 	MVKSmallVector<VkAttachmentReference2, kMVKDefaultAttachmentCount> colorAtts;
+ 	colorAtts.assign(_colorAttachments.begin(), _colorAttachments.end());

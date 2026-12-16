@@ -1,0 +1,13 @@
+--- a/spirv_msl.hpp
++++ b/spirv_msl.hpp
+@@ -310,7 +310,9 @@
+ // will start at max(kArgumentBufferBinding) + 1.
+ static const uint32_t kArgumentBufferBinding = ~(4u);
+ 
+-static const uint32_t kMaxArgumentBuffers = 8;
++// Keep the upper sets inside their own argument buffers. Reserve Metal slots for
++// implicit resources and vertex inputs beyond the 20 tested descriptor sets.
++static const uint32_t kMaxArgumentBuffers = 20;
+ 
+ // Decompiles SPIR-V to Metal Shading Language
+ class CompilerMSL : public CompilerGLSL

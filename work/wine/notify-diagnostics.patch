@@ -1,0 +1,138 @@
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -87,6 +87,7 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(ntdll);
+ WINE_DECLARE_DEBUG_CHANNEL(harderror);
++WINE_DECLARE_DEBUG_CHANNEL(notifydiag);
+ 
+ #pragma pack(push,1)
+ 
+@@ -5232,6 +5233,12 @@
+                                   ULONG params_mask, void **params,
+                                   HARDERROR_RESPONSE_OPTION option, HARDERROR_RESPONSE *response )
+ {
++    if (TRACE_ON(notifydiag) && (status & ~HARDERROR_OVERRIDE_ERRORMODE) == STATUS_SERVICE_NOTIFICATION)
++    {
++        int saved_errno = errno;
++        TRACE_(notifydiag)( "service %08x\n", (unsigned int)status );
++        errno = saved_errno;
++    }
+     if ((status & ~HARDERROR_OVERRIDE_ERRORMODE) == STATUS_SERVICE_NOTIFICATION &&
+         raise_service_notification( status, count, params_mask, params, option, response ))
+         return STATUS_SUCCESS;
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -104,6 +104,7 @@
+ WINE_DECLARE_DEBUG_CHANNEL(module);
+ WINE_DECLARE_DEBUG_CHANNEL(virtual_ranges);
+ WINE_DECLARE_DEBUG_CHANNEL(virtstat);
++WINE_DECLARE_DEBUG_CHANNEL(notifydiag);
+ 
+ /* Gdb integration, in loader/main.c */
+ static struct r_debug *wine_r_debug;
+@@ -5836,6 +5837,18 @@
+ }
+ 
+ 
++static NTSTATUS trace_protect_result( NTSTATUS status )
++{
++    if (TRACE_ON(notifydiag))
++    {
++        int saved_errno = errno;
++        TRACE_(notifydiag)( "protect %08x\n", (unsigned int)status );
++        errno = saved_errno;
++    }
++    return status;
++}
++
++
+ /***********************************************************************
+  *             NtProtectVirtualMemory   (NTDLL.@)
+  *             ZwProtectVirtualMemory   (NTDLL.@)
+@@ -5855,7 +5868,7 @@
+     TRACE("%p %p %08lx %08x\n", process, addr, size, new_prot );
+ 
+     if (!old_prot)
+-        return STATUS_ACCESS_VIOLATION;
++        return trace_protect_result( STATUS_ACCESS_VIOLATION );
+ 
+     if (process != NtCurrentProcess())
+     {
+@@ -5869,7 +5882,7 @@
+         call.virtual_protect.size = size;
+         call.virtual_protect.prot = new_prot;
+         status = server_queue_process_apc( process, &call, &result );
+-        if (status != STATUS_SUCCESS) return status;
++        if (status != STATUS_SUCCESS) return trace_protect_result( status );
+ 
+         if (result.virtual_protect.status == STATUS_SUCCESS)
+         {
+@@ -5878,7 +5891,7 @@
+             *old_prot = result.virtual_protect.prot;
+         }
+         else *old_prot = PAGE_NOACCESS;
+-        return result.virtual_protect.status;
++        return trace_protect_result( result.virtual_protect.status );
+     }
+ 
+     /* Fix the parameters */
+@@ -5938,7 +5951,7 @@
+         *old_prot = old;
+     }
+     else *old_prot = PAGE_NOACCESS;
+-    return status;
++    return trace_protect_result( status );
+ }
+ 
+ 
+--- a/dlls/user32/user_main.c
++++ b/dlls/user32/user_main.c
+@@ -29,6 +29,7 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(graphics);
+ WINE_DECLARE_DEBUG_CHANNEL(message);
++WINE_DECLARE_DEBUG_CHANNEL(notifydiag);
+ 
+ HMODULE user32_module = 0;
+ 
+@@ -190,6 +191,30 @@
+     return STATUS_SUCCESS;
+ }
+ 
++/* Only classify the nearest image outside the notification dispatch. */
++static void trace_notification_origin(void)
++{
++    DWORD error = GetLastError(), status = NtCurrentTeb()->LastStatusValue;
++    HMODULE mod, ntdll = GetModuleHandleW( L"ntdll.dll" );
++    void *frames[8];
++    unsigned int i, count = RtlCaptureStackBackTrace( 0, ARRAY_SIZE(frames), frames, NULL );
++    const char *origin = "unknown";
++    BOOL dispatch = FALSE;
++
++    for (i = 0; i < count; i++)
++    {
++        if (!GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                                 (const WCHAR *)frames[i], &mod )) break;
++        if (!dispatch && mod == user32_module) continue;
++        if (mod == ntdll) { dispatch = TRUE; continue; }
++        if (dispatch) origin = mod == GetModuleHandleW( NULL ) ? "image" : "library";
++        break;
++    }
++    TRACE_(notifydiag)( "reporter %s frames %u dispatch %d\n", origin, count, dispatch );
++    NtCurrentTeb()->LastStatusValue = status;
++    SetLastError( error );
++}
++
+ static NTSTATUS WINAPI User32ServiceNotification( void *args, ULONG size )
+ {
+     const struct service_notification_params *params = args;
+@@ -202,6 +227,8 @@
+         return STATUS_INVALID_PARAMETER;
+     caption = params->strings + params->text_len + 1;
+     if (params->strings[params->text_len] || caption[params->caption_len]) return STATUS_INVALID_PARAMETER;
++
++    if (TRACE_ON(notifydiag)) trace_notification_origin();
+ 
+     /* only an interactive window station can show it */
+     if (!NtUserGetObjectInformation( NtUserGetProcessWindowStation(), UOI_FLAGS, &flags, sizeof(flags), NULL ) ||

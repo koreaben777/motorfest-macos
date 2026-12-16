@@ -1,0 +1,18 @@
+--- a/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/BranchOps.cpp
+@@ -365,13 +365,9 @@
+     WorkingReg = TMP1;
+   }
+
++  // The only consumer is CondJump(NEQ, 0). A 32-bit difference already
++  // gives exactly that predicate without touching the guest flags.
+   sub(ARMEmitter::Size::i32Bit, Dst, TMP1, CRC32Reg);
+-
+-  ARMEmitter::ForwardLabel End;
+-  cbz_OrRestart(ARMEmitter::Size::i32Bit, Dst, &End);
+-
+-  LoadConstant(ARMEmitter::Size::i32Bit, Dst, 1);
+-  BindOrRestart(&End);
+ }
+
+ DEF_OP(ThreadRemoveCodeEntry) {

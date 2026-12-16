@@ -1,0 +1,52 @@
+# QEMU TCG x86-64 게스트 실행 결과 (2026-12-14 09:45:50~09:46:50 KST, 증거 원본: ~/.local/share/wine-nthe/valve-9e1b158b-nthe-20261214/evidence-qemu-x86_64)
+## 환경 (env.txt 발췌)
+Linux nthe-guest 6.12.121+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.121-1 (2026-12-06) x86_64 GNU/Linux
+root=/dev/vda rw console=ttyS0 init=/nthe/guest-init.sh
+vendor_id	: AuthenticAMD
+model name	: QEMU TCG CPU version 2.5+
+6
+pid1 exe: /usr/bin/bash
+ls: cannot access '/run/rosetta': No such file or directory
+[    0.000000] Linux version 6.12.121+deb13-amd64 (debian-kernel@lists.debian.org) (x86_64-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT_DYNAMIC Debian 6.12.121-1 (2026-12-06)
+[    0.000000] DMI: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+## run.log
+name of display:    :77
+  dimensions:    1024x768 pixels (260x195 millimeters)
+wine-11.0
+wineserver: using server-side synchronization.
+wineserver: using server-side synchronization.
+prefix ready
+xwininfo: Window id: 0xe00001 "SYNTH-CAPTION-51C9 합성 제목"
+  Absolute upper-left X:  352
+  Absolute upper-left Y:  340
+  Width: 319
+  Height: 87
+  Map State: IsViewable
+pid 540: exe /opt/wine-nthe/lib/wine/x86_64-unix/wine-preloader
+/opt/wine-nthe/lib/wine/x86_64-unix/ntdll.so
+/opt/wine-nthe/lib/wine/x86_64-unix/win32u.so
+/opt/wine-nthe/lib/wine/x86_64-unix/winex11.so
+/opt/wine-nthe/lib/wine/x86_64-windows/ntdll.dll
+/opt/wine-nthe/lib/wine/x86_64-windows/user32.dll
+OK button screen rect: 488 390 540 416
+notify rc=0 output: status 0 response 6
+box still open: no, X server alive: yes
+PASS
+run.sh rc=0
+## notify.out (CR 포함 원문)
+status 0 response 6
+## +harderror 진단 줄 (패치 전용 채널)
+0024:trace:harderror:raise_service_notification style 0 timeout 0xffffffff text 38 caption 24 chars
+0024:trace:harderror:trace_hard_error_string text[0] L"SYNTH-BODY-7A3D \d569\c131 \c624\b958 \bcf8\bb38\c785\b2c8\b2e4. \d655\c778\c744"
+0024:trace:harderror:trace_hard_error_string text[32] L" \b204\b974\c138\c694."
+0024:trace:harderror:trace_hard_error_string caption[0] L"SYNTH-CAPTION-51C9 \d569\c131 \c81c\baa9"
+## 설치본 해시 (env.txt)
+File: /opt/wine-nthe/lib/wine/x86_64-unix/ntdll.so
+45c9d1fe836bc456a253b5eb01e668555a54f7b474b1f378ba91f5100cac55a7  /opt/wine-nthe/lib/wine/x86_64-unix/ntdll.so
+de9fa05eb53dd7963f9305e66fb07309d300115a49f3c12206ee30bc5cdff9c3  /opt/wine-nthe/lib/wine/x86_64-windows/user32.dll
+0f74719c8dd8a936958a502e0aba6ca2839dd59030c3867d3e14cc58154fad46  /opt/wine-nthe/bin/wineserver
+6fb59dd970f6b2f84f708ced9fcf7194154b193e52e3d3648ef325375c6212e1  /opt/wine-nthe/lib/wine/i386-unix/wine64
+af1821541643ad98b4b6526b3021ca2594459ad619320642a3ae68341136edd3  /opt/wine-nthe/lib/wine/i386-unix/wine64-preloader
+e5b81829cf02f6fcfa2855fdf025c0ff0e5e3a4c30fe91f3de5a6339af717a0e  /nthe/locate.exe
+fef450e9e5e74cebb58cb41fa20c04bd96dbb7d57bf6a2af54a8d583e8b7db1b  /nthe/notify.exe
+box.png sha256 8720e93685107a766695024c936fa775998603165863647ff58e040d5f5dedc8 (Rosetta run5 box.png와 동일)

@@ -1,0 +1,27 @@
+--- a/host/launcher/Sources/steamac-vm/Window.swift
++++ b/host/launcher/Sources/steamac-vm/Window.swift
+@@ -206,8 +206,21 @@
+         window.makeFirstResponder(self.view)
+         NSApp.activate()
+-    }
+-
+-    /// The screen the window opens on: the one under the mouse pointer, else the main screen.
++        // Pin the initial window before AppKit enters full screen, even if another display has focus.
++        if let area = Self.motorfestScreen?.visibleFrame {
++            window.setFrameOrigin(NSPoint(x: area.midX - window.frame.width / 2,
++                                          y: area.midY - window.frame.height / 2))
++        }
++    }
++
++    private static var motorfestScreen: NSScreen? {
++        guard LauncherSettings.domain == "es.fxgam.steamac.motorfest" else { return nil }
++        return NSScreen.screens.first { screen in
++            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
++            return CGDisplayIsBuiltin(id.uint32Value) != 0
++        }
++    }
++
+     static func targetScreen() -> NSScreen? {
++        if let screen = motorfestScreen { return screen }
+         let mouse = NSEvent.mouseLocation
+         return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main

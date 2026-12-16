@@ -1,0 +1,34 @@
+; 세트 1에 세트 8과 19의 값을 더해 쓴다. 각 세트의 바인딩 번호는 같다.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint GLCompute %main "main"
+OpExecutionMode %main LocalSize 1 1 1
+OpDecorate %data Block
+OpMemberDecorate %data 0 Offset 0
+OpDecorate %dst DescriptorSet 1
+OpDecorate %dst Binding 0
+OpDecorate %a DescriptorSet 8
+OpDecorate %a Binding 0
+OpDecorate %b DescriptorSet 19
+OpDecorate %b Binding 0
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%uint = OpTypeInt 32 0
+%zero = OpConstant %uint 0
+%data = OpTypeStruct %uint
+%ptr = OpTypePointer StorageBuffer %data
+%element = OpTypePointer StorageBuffer %uint
+%dst = OpVariable %ptr StorageBuffer
+%a = OpVariable %ptr StorageBuffer
+%b = OpVariable %ptr StorageBuffer
+%main = OpFunction %void None %fn
+%block = OpLabel
+%pa = OpAccessChain %element %a %zero
+%pb = OpAccessChain %element %b %zero
+%pd = OpAccessChain %element %dst %zero
+%x = OpLoad %uint %pa
+%y = OpLoad %uint %pb
+%sum = OpIAdd %uint %x %y
+OpStore %pd %sum
+OpReturn
+OpFunctionEnd

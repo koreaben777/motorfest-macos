@@ -1,0 +1,20 @@
+--- a/spirv_msl.cpp
++++ b/spirv_msl.cpp
+@@ -22691,9 +22691,16 @@
+ 		var_type = &get_variable_data_type(*var);
+ 	}
+ 
++	// A location-decorated stage output is emitted as a member of the output
++	// struct even if its original SPIR-V variable was a standalone bool vector.
++	const bool stage_bool_vector = var && var->storage == StorageClassOutput &&
++	                               has_decoration(var->self, DecorationLocation) &&
++	                               !has_decoration(var->self, DecorationBuiltIn) &&
++	                               is_vector(expr_type) && !is_array(expr_type);
+ 	bool rewrite_boolean_store =
+ 		expr_type.basetype == SPIRType::Boolean &&
+-		(var && (var->storage == StorageClassWorkgroup || var_type->basetype == SPIRType::Struct));
++		(var && (var->storage == StorageClassWorkgroup || var_type->basetype == SPIRType::Struct ||
++		         stage_bool_vector));
+ 
+ 	// Type fixups for workgroup variables or struct members if they are booleans.
+ 	if (rewrite_boolean_store)

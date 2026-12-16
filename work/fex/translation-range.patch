@@ -1,0 +1,26 @@
+--- a/FEXCore/Source/Interface/Core/Core.cpp
++++ b/FEXCore/Source/Interface/Core/Core.cpp
+@@ -568,4 +568,6 @@
+ #endif
+
++    // Keep a value snapshot only for this translation under the code invalidation lock.
++    FEXCore::HLE::ExecutableRangeInfo Range {};
+     for (size_t j = 0; j < CodeBlocks.size(); ++j) {
+       const auto& Block = CodeBlocks[j];
+@@ -608,5 +610,7 @@
+       bool BatchCRC {};
+       if (FullSMC && !WantsDiskCachePatching && !Block.ForceFullSMCDetection && InstsInBlock > 1) {
+-        const auto Range = SyscallHandler->QueryGuestExecutableRange(Thread, Block.Entry);
++        if (Block.Entry < Range.Base || Block.Entry - Range.Base >= Range.Size) {
++          Range = SyscallHandler->QueryGuestExecutableRange(Thread, Block.Entry);
++        }
+         BatchCRC = !Range.Writable && !Range.Shared && Block.Size <= Range.Size && Block.Entry >= Range.Base &&
+                    Block.Entry - Range.Base <= Range.Size - Block.Size;
+@@ -901,5 +905,6 @@
+   Thread->FrontendDecoder->SetupDecodeInstructionsAtEntry(Thread, GuestRIP, MaxInst);
+
+-  std::optional<ExecutableFileSectionInfo> Region = SyscallHandler->LookupExecutableFileSection(Thread, GuestRIP);
++  const auto Region = (DiskCache.IsReadingDiskCache() || DiskCache.IsWritingDiskCache() || CodeMapWriter) ?
++                        SyscallHandler->LookupExecutableFileSection(Thread, GuestRIP) : std::nullopt;
+   std::optional<DiskCache::CodeHitData> Hit;
+   std::optional<uint64_t> DiskCacheGuestCodeKey;

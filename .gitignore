@@ -1,0 +1,14 @@
+/share-file/
+/.superpowers/
+/f_vdmHrd1E8.md
+__pycache__/
+.DS_Store
+/graphify-out/
+.env
+.env.*
+!.env.example
+*.img
+*.log
+vm.stdout
+vm.stderr
+frame-*.png

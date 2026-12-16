@@ -1,0 +1,84 @@
+![TCM on macOS — Apple silicon driving tests](docs/coast.svg)
+
+# The Crew Motorfest on macOS
+
+[한국어](README.ko.md) · [Setup](#setup) · [First drive](#first-drive) · [Performance](#performance) · [Development notes](#development-notes)
+
+Run the Windows version of **The Crew Motorfest** inside a SteamOS virtual machine on Apple silicon. This unofficial experiment combines [FX Steam Launcher](https://github.com/fxgl/steamac), FEX, Proton and MoltenVK. The installer builds a separate launcher and clones your local SteamOS disk so you can keep the original installation intact.
+
+**Tested on an M5 Pro with 48 GB of unified memory.** Two ten-minute free drives averaged 37.90 and 39.48 FPS at 1280 × 800. Smaller Macs and sustained 30 FPS are unverified. See [performance](#performance) for the newer native-resolution experiment.
+
+> [!WARNING]
+> The cloned disk can contain signed-in accounts. Keep it, raw logs and screenshots private. Wait for Steam and Ubisoft Connect to finish syncing before closing FX. Save persistence was checked with a vehicle favorite only. Race progress, currency and achievements remain unverified.
+
+## Setup
+
+You need an Apple silicon Mac with APFS, full Xcode with Metal tools, internet access and space for SteamOS, the game, the build and changes to the disk clone. Open Xcode once to finish setup. Use a regular account with no spaces in its home path. The launcher requests **12 vCPUs, 24 GiB of RAM and 120 Hz**.
+
+1. **On macOS**, clone the repository and start the installer. Terminal prompts are in Korean.
+
+   ```bash
+   git clone https://github.com/koreaben777/motorfest-macos.git
+   cd motorfest-macos
+   ./install.command
+   ```
+
+2. **Prepare FX 1.11.1.** If FX is missing, the installer downloads the official disk image, checks its SHA-256 and opens it. Drag FX to Applications. An existing version will never be replaced automatically. Open FX, finish SteamOS setup and sign in to Steam.
+
+3. **In Steam**, install your copy of The Crew Motorfest, FEX-Emu, Proton Experimental **x86-64** and Steam Linux Runtime 4.0 **x86-64** (4183110) in the default internal library. Finish downloads and sync, quit FX and run `./install.command` again. Leave Terminal open while it builds FX and libkrun, clones the disk and boots the copy with read-only installation media.
+
+4. **In the cloned SteamOS guest**, choose Power → Switch to Desktop. Open Konsole and run the following commands. Skip the first line if the media is already mounted.
+
+   ```bash
+   udisksctl mount -b /dev/vdc
+   media=$(findmnt -nr -o TARGET /dev/vdc) && bash "$media/setup.sh"
+   ```
+
+5. **Return to Gaming Mode** after setup succeeds. In the game's Steam properties, select **FX x64 FEX (isolated Experimental)** under Compatibility. Paste this into General → Launch Options.
+
+   ```text
+   bash /home/steamos/mf32/play.sh %command%
+   ```
+
+6. Quit FX normally. Use the dedicated launcher for subsequent runs.
+
+If setup was interrupted, rerun the installer to reopen its copy. It refuses to overwrite unmanaged `t32` or `dev` directories. If the FEX checksum changes or x86-64 Proton is missing, check the [compatibility requirements](work/wine/README.md) before retrying. Never point the launcher at your original disk.
+
+## First drive
+
+Close other FX VMs. Open [모터페스트.command](모터페스트.command) in Finder or run it from the repository root and leave Terminal open.
+
+```bash
+./모터페스트.command
+```
+
+- **Display** — The launcher prefers the built-in screen. Set Steam → Motorfest → Properties → General → Maximum Game Resolution to **Native**. The in-game render resolution is a separate setting.
+- **Launch** — Wait for updates and sync, then press Play. The screen may stay black until about 82 seconds after guest boot. First launch may require Ubisoft Connect sign-in and runtime installation.
+- **Drive** — Hold Return for about two seconds at Start Your Engine, select Continue and dismiss notices with Esc. Hold Backspace (⌫) to leave the Car Meet. Use W to accelerate, A/D to steer and S to brake or reverse.
+- **Exit** — Press Esc, then Tab, choose Quit Game and confirm. Allow about two minutes for Steam to show Play again. If Resume persists after the game has closed and sync has finished, use Control+1 → Exit game → Confirm. Quit FX with ⌘Q once sync completes.
+
+The [exit helper](work/fex/close-connect.c) may forcibly stop a remaining Ubisoft Connect process after its checks and waiting period. Unreported pending writes could still be lost. For startup failures, inspect `~/.local/share/fx-u1111/t32/play.*/vm.stderr` and `vm.stdout` locally.
+
+## Performance
+
+Recorded on December 16, 2026. The free drives used an earlier 8-vCPU, 24 GiB guest at 60 Hz, MoltenVK and the Low preset. These are historical measurements, not predictions for a fresh install.
+
+| Free drive at 1280 × 800 | Average FPS | Slowest ~5 s average |
+| --- | ---: | ---: |
+| 10 minutes | 37.90 | 32.8 |
+| 10 minutes after reboot | 39.48 | 36.6 |
+
+**Native-resolution experiment.** A separate P3/P4 build scored 39 FPS on average in one in-game benchmark at 3024 × 1898, Low, TAA, 100% scale, 12 vCPUs and 120 Hz. The longest measured display interval during seconds 20–60 was 225 ms. Power conditions differed between builds, so the run cannot establish a speedup.
+
+## Development notes
+
+| Area | Source and evidence |
+| --- | --- |
+| VM and display | [Installer](install.command) · [Host build](work/install/build.sh) · [Launcher](work/wine/proton/fx-dev-run.sh) |
+| CPU translation | [FEX patches](work/fex/) · [Frame analysis](work/fex/frames.py) |
+| Graphics | [MoltenVK and SPIRV-Cross tests](work/mvk/) |
+| Test records in Korean | [Free drives](docs/superpowers/plans/2026-12-16-motorfest-driving.md) · [Benchmark methodology](docs/superpowers/plans/2026-12-16-motorfest-performance.md) |
+
+The `--p01` option requires a separately prepared development VM and build. Normal installation does not create those artifacts.
+
+The game, accounts and VM images are excluded. The bundled [guest FEX executable](work/install/profile) is covered by the [FEX MIT license](work/install/FEX-LICENSE). This independent project is unaffiliated with Ubisoft, Valve and Apple.

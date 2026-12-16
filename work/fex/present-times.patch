@@ -1,0 +1,60 @@
+--- a/host/launcher/Sources/steamac-vm/PerfStats.swift
++++ b/host/launcher/Sources/steamac-vm/PerfStats.swift
+@@ -58,2 +58,4 @@
+     private var presentPhaseMs: [Double] = []
++    private var activationObservers: [NSObjectProtocol] = []
++    private var memoryTimer: DispatchSourceTimer?
+     private var timer: DispatchSourceTimer?
+@@ -91,2 +93,24 @@
+         timer = t
++        // Independent of the user's background audio preference.
++        func record(_ active: Bool) {
++            log("perf: active-us \(Int((CACurrentMediaTime() * 1e6).rounded())) foreground=\(active ? 1 : 0)")
++        }
++        MainActor.assumeIsolated {
++            record(NSApp?.isActive == true)
++            let center = NotificationCenter.default
++            activationObservers = [
++                center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in record(true) },
++                center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in record(false) }
++            ]
++        }
++        let sampler = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
++        sampler.schedule(deadline: .now(), repeating: 1)
++        sampler.setEventHandler {
++            var info = task_vm_info_data_t()
++            guard VMMemoryDiagnostics.readVMInfo(&info) == KERN_SUCCESS else { return }
++            let at = Int((CACurrentMediaTime() * 1e6).rounded())
++            log("perf: memory-us \(at) compressed-lifetime=\(info.compressed_lifetime) decompressions=\(UInt32(bitPattern: info.decompressions))")
++        }
++        sampler.resume()
++        memoryTimer = sampler
+         if let view { attach(view: view) }
+@@ -96,2 +120,6 @@
+     private func stop() {
++        activationObservers.forEach { NotificationCenter.default.removeObserver($0) }
++        activationObservers.removeAll()
++        memoryTimer?.cancel()
++        memoryTimer = nil
+         timer?.cancel()
+@@ -227,2 +255,5 @@
+         let fi = intervals(flushes, from: prevFlush), si = intervals(shown, from: prevShown)
++        for (end, gap) in zip(flushes.suffix(fi.count), fi) where gap >= 40 {
++            log("perf: slow-flush-us \(Int((end * 1e6).rounded())) gap-us=\(Int((gap * 1000).rounded()))")
++        }
+         let vsyncs = hist.keys.sorted().map { "\($0):\(hist[$0]!)" }.joined(separator: " ")
+@@ -240,4 +271,6 @@
+         // variable refresh following the frames keeps waits short and lets the phase drift.
++        var lastUS = 0
+         var pZero = 0, pInt: [Double] = [], pWait: [Double] = [], pPhase: [Double] = []
+         locked {
++            lastUS = Int(((presentedTimes.last ?? 0) * 1e6).rounded())
+             swap(&pZero, &presentedZero); swap(&pInt, &presentedIntervalMs)
+@@ -249,5 +282,6 @@
+             }
++            log("perf: intervals-us " + pInt.map { String(Int(($0 * 1000).rounded())) }.joined(separator: ","))
+             log("perf: presented n=\(pInt.count) zero=\(pZero) interval p5/p50/p95=\(p3(pInt))"
+                 + " wait p5/p50/p95=\(p3(pWait)) phase p5/p50/p95=\(p3(pPhase))"
+-                + " (refresh \(refresh > 0 ? String(format: "%.2f ms", refresh * 1000) : "?"))")
++                + " (refresh \(refresh > 0 ? String(format: "%.2f ms", refresh * 1000) : "?")) last-us=\(lastUS)")
+         }

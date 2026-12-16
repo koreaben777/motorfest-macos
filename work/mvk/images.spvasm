@@ -1,0 +1,30 @@
+; 같은 텍스처 번호를 가진 두 개의 상위 세트를 서로 독립적으로 변환한다.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint GLCompute %main "main"
+OpExecutionMode %main LocalSize 1 1 1
+OpDecorate %src DescriptorSet 8
+OpDecorate %src Binding 0
+OpDecorate %src NonWritable
+OpDecorate %dst DescriptorSet 19
+OpDecorate %dst Binding 0
+OpDecorate %dst NonReadable
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%uint = OpTypeInt 32 0
+%zero = OpConstant %uint 0
+%uv = OpTypeVector %uint 2
+%origin = OpConstantComposite %uv %zero %zero
+%pixel = OpTypeVector %uint 4
+%img = OpTypeImage %uint 2D 0 0 0 2 R32ui
+%ptr = OpTypePointer UniformConstant %img
+%src = OpVariable %ptr UniformConstant
+%dst = OpVariable %ptr UniformConstant
+%main = OpFunction %void None %fn
+%block = OpLabel
+%i = OpLoad %img %src
+%o = OpLoad %img %dst
+%v = OpImageRead %pixel %i %origin
+OpImageWrite %o %origin %v
+OpReturn
+OpFunctionEnd

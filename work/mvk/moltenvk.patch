@@ -1,0 +1,212 @@
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
+@@ -412,7 +412,9 @@
+ 	// If we are using Metal argument buffers, consume a fixed number of buffer indices for the Metal argument buffers themselves.
+ 	for (const MVKDescriptorSetLayout* layout : setLayouts) {
+ 		if (layout->argBufMode() != MVKArgumentBufferMode::Off) {
+-			ret->_mtlResourceCounts.addArgumentBuffers(kMVKMaxDescriptorSetCount);
++			// Keep the original eight-slot reservation for small layouts. A larger
++			// layout needs room through its last set before the push constants.
++			ret->_mtlResourceCounts.addArgumentBuffers(std::max(8u, pCreateInfo->setLayoutCount));
+ 			break;
+ 		}
+ 	}
+@@ -430,7 +432,7 @@
+ 		if (setLayouts[i]->argBufMode() != MVKArgumentBufferMode::Off)
+ 			count.clearArgumentBufferResources();
+ 		ret->_mtlResourceCounts += count;
+-		if (setLayouts[i]->isPushDescriptorSetLayout())
++		if (setLayouts[i]->isPushDescriptorSetLayout() && i < kMVKMaxDescriptorSetCount)	// No encoder slot past the limit.
+ 			ret->_pushDescriptor = i;
+ 	}
+ 	if (emptyLayout) { emptyLayout->release(); }	// Each null set retained it above.
+@@ -471,7 +473,7 @@
+ #pragma mark MVKGraphicsPipeline
+ 
+ /** Populate a MVKStageResourceBits based on the resources used by the given shader info. */
+-static void populateResourceUsage(MVKPipelineStageResourceInfo& dst, SPIRVToMSLConversionConfiguration& src, SPIRVToMSLConversionResultInfo& results, spv::ExecutionModel stage) {
++static void populateResourceUsage(MVKPipeline* pipeline, MVKPipelineStageResourceInfo& dst, SPIRVToMSLConversionConfiguration& src, SPIRVToMSLConversionResultInfo& results, spv::ExecutionModel stage) {
+ 	dst.usesPhysicalStorageBufferAddresses = results.usesPhysicalStorageBufferAddressesCapability;
+ 	dst.implicitBuffers.needed |= MVKImplicitBufferList(MVKImplicitBuffer::Output,        results.needsOutputBuffer);
+ 	dst.implicitBuffers.needed |= MVKImplicitBufferList(MVKImplicitBuffer::PatchOutput,   results.needsPatchOutputBuffer);
+@@ -488,7 +490,7 @@
+ 	if (src.options.mslOptions.argument_buffers) {
+ 		std::fill(std::begin(isArgBuf), std::end(isArgBuf), true);
+ 		for (uint32_t set : src.discreteDescriptorSets)
+-			isArgBuf[set] = false;
++			if (set < kMVKMaxDescriptorSetCount) { isArgBuf[set] = false; }
+ 	}
+ 	for (const auto& binding : src.resourceBindings) {
+ 		if (!binding.outIsUsedByShader)
+@@ -499,7 +501,14 @@
+ 			dst.implicitBuffers.needed.add(MVKImplicitBuffer::PushConstant);
+ 			continue;
+ 		}
+-		assert(binding.resourceBinding.desc_set < kMVKMaxDescriptorSetCount);
++		// Layouts may hold more sets than maxBoundDescriptorSets (The Crew Motorfest sends ten or more), but these
++		// arrays and the command encoder's have no slot past it: the write past isUsed was the first heap and stack
++		// corruption in the VM process. Fail the pipeline instead.
++		if (binding.resourceBinding.desc_set >= kMVKMaxDescriptorSetCount) {
++			if (pipeline->wasConfigurationSuccessful())
++				pipeline->setConfigurationResult(pipeline->reportError(VK_ERROR_INITIALIZATION_FAILED, "Shader uses descriptor set %u, but maxBoundDescriptorSets is %u.", binding.resourceBinding.desc_set, kMVKMaxDescriptorSetCount));
++			continue;
++		}
+ 		isUsed[binding.resourceBinding.desc_set] = true;
+ 		if (isArgBuf[binding.resourceBinding.desc_set])
+ 			continue;
+@@ -1980,7 +1989,7 @@
+ 		return false;
+ 	}
+ 	plDesc.rasterizationEnabled = !funcRslts.isRasterizationDisabled;
+-	populateResourceUsage(_stageResources[kMVKShaderStageVertex], shaderConfig, funcRslts, spv::ExecutionModelVertex);
++	populateResourceUsage(this, _stageResources[kMVKShaderStageVertex], shaderConfig, funcRslts, spv::ExecutionModelVertex);
+ 	_stageResources[kMVKShaderStageVertex].implicitBuffers.needed.set(MVKImplicitBuffer::EmulatedReversedDepthViewport, shaderConfig.options.mslOptions.emulate_reversed_depth_viewport);
+ 	_layout->populateBindOperations(_stageResources[kMVKShaderStageVertex].bindScript, shaderConfig, spv::ExecutionModelVertex);
+ 
+@@ -2141,7 +2150,7 @@
+ 	if ( !mtlFunc ) { return false; }
+ 
+ 	auto& funcRslts = func.shaderConversionResults;
+-	populateResourceUsage(_stageResources[kMVKShaderStageVertex], shaderConfig, funcRslts, spv::ExecutionModelVertex);
++	populateResourceUsage(this, _stageResources[kMVKShaderStageVertex], shaderConfig, funcRslts, spv::ExecutionModelVertex);
+ 	_layout->populateBindOperations(_stageResources[kMVKShaderStageVertex].bindScript, shaderConfig, spv::ExecutionModelVertex);
+ 
+ 	plDesc.objectFunction = mtlFunc;
+@@ -2196,7 +2205,7 @@
+ 		setConfigurationResult(reportError(VK_ERROR_INITIALIZATION_FAILED, "Geometry shader requires transform feedback buffers, but there is no free slot to pass them."));
+ 		return false;
+ 	}
+-	populateResourceUsage(_stageResources[kMVKShaderStageGeometry], shaderConfig, funcRslts, spv::ExecutionModelGeometry);
++	populateResourceUsage(this, _stageResources[kMVKShaderStageGeometry], shaderConfig, funcRslts, spv::ExecutionModelGeometry);
+ 	_layout->populateBindOperations(_stageResources[kMVKShaderStageGeometry].bindScript, shaderConfig, spv::ExecutionModelGeometry);
+ 
+ 	plDesc.meshFunction = mtlFunc;
+@@ -2244,7 +2253,7 @@
+ 		pVtxFunctions[i] = func;
+ 
+ 		auto& funcRslts = func.shaderConversionResults;
+-		populateResourceUsage(_stageResources[kMVKShaderStageVertex], shaderConfig, funcRslts, spv::ExecutionModelVertex);
++		populateResourceUsage(this, _stageResources[kMVKShaderStageVertex], shaderConfig, funcRslts, spv::ExecutionModelVertex);
+ 	}
+ 
+ 	_layout->populateBindOperations(_stageResources[kMVKShaderStageVertex].bindScript, shaderConfig, spv::ExecutionModelVertex);
+@@ -2289,7 +2298,7 @@
+ 		MVKImplicitBuffer::IndirectParams,
+ 		MVKImplicitBuffer::TessLevel,
+ 	});
+-	populateResourceUsage(_stageResources[kMVKShaderStageTessCtl], shaderConfig, funcRslts, spv::ExecutionModelTessellationControl);
++	populateResourceUsage(this, _stageResources[kMVKShaderStageTessCtl], shaderConfig, funcRslts, spv::ExecutionModelTessellationControl);
+ 	_layout->populateBindOperations(_stageResources[kMVKShaderStageTessCtl].bindScript, shaderConfig, spv::ExecutionModelTessellationControl);
+ 
+ 	return verifyImplicitBuffers(kMVKShaderStageTessCtl);
+@@ -2329,7 +2338,7 @@
+ 		return false;
+ 	}
+ 	plDesc.rasterizationEnabled = !funcRslts.isRasterizationDisabled;
+-	populateResourceUsage(_stageResources[kMVKShaderStageTessEval], shaderConfig, funcRslts, spv::ExecutionModelTessellationEvaluation);
++	populateResourceUsage(this, _stageResources[kMVKShaderStageTessEval], shaderConfig, funcRslts, spv::ExecutionModelTessellationEvaluation);
+ 	_stageResources[kMVKShaderStageTessEval].implicitBuffers.needed.set(MVKImplicitBuffer::EmulatedReversedDepthViewport, shaderConfig.options.mslOptions.emulate_reversed_depth_viewport);
+ 	_layout->populateBindOperations(_stageResources[kMVKShaderStageTessEval].bindScript, shaderConfig, spv::ExecutionModelTessellationEvaluation);
+ 
+@@ -2411,7 +2420,7 @@
+ 
+ 		auto& funcRslts = func.shaderConversionResults;
+ 		_fragmentOutputSecondaryMask = funcRslts.fragmentOutputSecondaryMask;
+-		populateResourceUsage(_stageResources[kMVKShaderStageFragment], shaderConfig, funcRslts, spv::ExecutionModelFragment);
++		populateResourceUsage(this, _stageResources[kMVKShaderStageFragment], shaderConfig, funcRslts, spv::ExecutionModelFragment);
+ 		_layout->populateBindOperations(_stageResources[kMVKShaderStageFragment].bindScript, shaderConfig, spv::ExecutionModelFragment);
+ 	}
+ 	return verifyImplicitBuffers(kMVKShaderStageFragment);
+@@ -3437,7 +3446,7 @@
+ 		}
+ 	}
+ 	auto& funcRslts = func.shaderConversionResults;
+-	populateResourceUsage(_stageResources, shaderConfig, funcRslts, spv::ExecutionModelGLCompute);
++	populateResourceUsage(this, _stageResources, shaderConfig, funcRslts, spv::ExecutionModelGLCompute);
+ 	_layout->populateBindOperations(_stageResources.bindScript, shaderConfig, spv::ExecutionModelGLCompute);
+ 
+ 	return func;
+@@ -3550,27 +3550,23 @@
+ 
+ 		if ( !pDataSize ) { return VK_SUCCESS; }
+ 
++		if (_dataSize == 0) {
++			mvk::countbuf cb;
++			ostream outStream(&cb);
++			writeData(outStream, true);
++			_dataSize = cb.buffSize;
++		}
+ 		if (pData) {
+-			if (*pDataSize >= _dataSize) {
+-				mvk::membuf mb((char*)pData, _dataSize);
+-				ostream outStream(&mb);
+-				writeData(outStream);
+-				*pDataSize = _dataSize;
+-				return VK_SUCCESS;
+-			} else {
++			if (*pDataSize < _dataSize) {
+ 				*pDataSize = 0;
+ 				return VK_INCOMPLETE;
+ 			}
+-		} else {
+-			if (_dataSize == 0) {
+-				mvk::countbuf cb;
+-				ostream outStream(&cb);
+-				writeData(outStream, true);
+-				_dataSize = cb.buffSize;
+-			}
+-			*pDataSize = _dataSize;
+-			return VK_SUCCESS;
+-		}
++			mvk::membuf mb((char*)pData, _dataSize);
++			ostream outStream(&mb);
++			writeData(outStream);
++		}
++		*pDataSize = _dataSize;
++		return VK_SUCCESS;
+ 
+ 	} catch (cereal::Exception& ex) {
+ 		*pDataSize = 0;
+--- a/MoltenVK/MoltenVK/Utility/MVKStateTracking.h
++++ b/MoltenVK/MoltenVK/Utility/MVKStateTracking.h
+@@ -221,7 +221,8 @@
+ 		MVKStaticBitSet<kMVKMaxSamplerCount> samplers;
+ 		MVKStaticBitSet<kMVKMaxDescriptorSetCount> descriptorSetData;
+ 	};
+-	MVKStaticBitSet<192> allBits;
++	// The expanded descriptor mask now occupies the fourth 64-bit word.
++	MVKStaticBitSet<256> allBits;
+ 	constexpr MVKStageResourceBits(): allBits{} {}
+ 	// Note: Reset is done with a large memset over multiple StageResourceBits
+ };
+--- a/MoltenVK/MoltenVK/Commands/MVKCommandEncoderState.mm
++++ b/MoltenVK/MoltenVK/Commands/MVKCommandEncoderState.mm
+@@ -1995,6 +1995,9 @@
+   MVKDescriptorSet*const* sets,
+   uint32_t dynamicOffsetCount,
+   const uint32_t* dynamicOffsets) {
++	// Sets past maxBoundDescriptorSets have no slot in the encoder, and no pipeline that uses them can be created.
++	if (firstSet >= kMVKMaxDescriptorSetCount) { return; }
++	setCount = std::min(setCount, kMVKMaxDescriptorSetCount - firstSet);
+ 	auto affected = MVKStaticBitSet<kMVKMaxDescriptorSetCount>::range(firstSet, firstSet + setCount);
+ 	applyToActiveMTLState(bindPoint, [affected](auto& mtl){
+ 		invalidateDescriptorSetImplicitBuffers(mtl);
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
+@@ -648,12 +648,14 @@
+             }
+         }
+         if (pTimelineSubmit) {
+-            uint32_t wsvCnt = pTimelineSubmit->waitSemaphoreValueCount;
++            // Without a timeline semaphore the value counts need not match the semaphore counts, and Venus sends
++            // more values than semaphores (The Crew Motorfest). Values past the semaphores have nothing to set.
++            uint32_t wsvCnt = std::min(pTimelineSubmit->waitSemaphoreValueCount, (uint32_t)_waitSemaphores.size());
+             for (uint32_t i = 0; i < wsvCnt; i++) {
+                 _waitSemaphores[i].value = pTimelineSubmit->pWaitSemaphoreValues[i];
+             }
+ 
+-			uint32_t ssvCnt = pTimelineSubmit->signalSemaphoreValueCount;
++			uint32_t ssvCnt = std::min(pTimelineSubmit->signalSemaphoreValueCount, (uint32_t)_signalSemaphores.size());
+ 			for (uint32_t i = 0; i < ssvCnt; i++) {
+ 				_signalSemaphores[i].value = pTimelineSubmit->pSignalSemaphoreValues[i];
+ 			}
