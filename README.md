@@ -81,4 +81,8 @@ Recorded on December 16, 2026. The free drives used an earlier 8-vCPU, 24 GiB gu
 
 The `--p01` option requires a separately prepared development VM and build. Normal installation does not create those artifacts.
 
-The game, accounts and VM images are excluded. The bundled [guest FEX executable](work/install/profile) is covered by the [FEX MIT license](work/install/FEX-LICENSE). This independent project is unaffiliated with Ubisoft, Valve and Apple.
+## License
+
+Original project code and documentation are available under the [MIT License](LICENSE). Bundled executables include third-party components. Upstream patches carry the terms of their respective projects, including LGPL-2.1-or-later for Wine. See [third-party notices](THIRD_PARTY_NOTICES.md) and [license texts](LICENSES/) before redistributing files.
+
+The game, accounts and VM images are excluded. This independent project is unaffiliated with Ubisoft, Valve and Apple.

@@ -36,7 +36,7 @@ cd motorfest-macos
 
 설치 중단 후 같은 설치기로 만든 디스크가 있다면 `./install.command`로 설정 화면에 다시 진입할 수 있습니다. 기존 수동 설치의 `t32`나 `dev`가 발견되면 덮어쓰지 않습니다. Steam에서 제공하는 FEX의 해시가 변경되거나 x86-64 Proton이 없으면 설치가 중단됩니다. 이때는 [호환 도구 조건](work/wine/README.md)을 확인하세요.
 
-게임·계정·VM 이미지는 저장소에 포함되지 않습니다. 복제된 디스크에는 이 Mac의 로그인 정보가 들어갈 수 있으므로 공유하지 마세요. [게스트용 FEX 실행 파일](work/install/profile)에는 [FEX MIT 라이선스](work/install/FEX-LICENSE)가 적용됩니다. 이 워크트리의 새 설치용 FEX와 MoltenVK에는 [t32 주행 시험](docs/superpowers/plans/2026-12-16-motorfest-driving.md) 이후 추가한 [개발용 최적화](docs/superpowers/plans/2026-12-16-motorfest-performance.md)가 포함됩니다. 새 설치 환경의 성능은 별도로 검증하지 않았습니다. P3·P4 통합 시험은 별도 빌드에서 진행했습니다.
+게임·계정·VM 이미지는 저장소에 포함되지 않습니다. 복제된 디스크에는 이 Mac의 로그인 정보가 들어갈 수 있으므로 공유하지 마세요. 게스트용 FEX 실행 파일에는 [FEX MIT 라이선스](work/install/FEX-LICENSE)와 [포함된 구성 요소별 조건](THIRD_PARTY_NOTICES.md)이 적용됩니다. 이 워크트리의 새 설치용 FEX와 MoltenVK에는 [t32 주행 시험](docs/superpowers/plans/2026-12-16-motorfest-driving.md) 이후 추가한 [개발용 최적화](docs/superpowers/plans/2026-12-16-motorfest-performance.md)가 포함됩니다. 새 설치 환경의 성능은 별도로 검증하지 않았습니다. P3·P4 통합 시험은 별도 빌드에서 진행했습니다.
 
 ## 설치된 파일 확인
 
@@ -90,3 +90,7 @@ M5 Pro 48GB, 게스트 8 vCPU·24GiB, MoltenVK, 1280×800, 낮음 설정에서 �
 종료 처리 수정 후 메인 메뉴와 카 미트에서 Steam이 각각 약 102초, 105초 만에 **Play**로 돌아왔습니다. [종료 도구](work/fex/close-connect.c)는 게임 종료 후 캐시가 60초간 바뀌지 않고 Connect가 종료에 동의하고 정리 요청에 응답하면 30초를 더 기다립니다. 재확인 후에도 남은 전용 `upc.exe` 하나만 강제 종료합니다. 동기화 징후나 무응답이 감지되면 처리를 보류하지만, 로그와 캐시에 나타나지 않는 미완료 작업은 유실될 수 있습니다.
 
 별도 디스크로 재접속해 보유 차량 즐겨찾기 한 자리의 변경과 복원을 모두 확인했습니다. 레이스·재화·업적의 저장은 확인하지 않았습니다.
+
+## 라이선스
+
+이 프로젝트에서 직접 작성한 코드와 문서에는 [MIT 라이선스](LICENSE)를 적용합니다. 포함된 실행 파일의 외부 구성 요소와 원본 프로젝트를 수정하는 패치에는 각각의 라이선스가 적용됩니다. Wine 패치는 LGPL 2.1 이상으로 배포합니다. 재배포 전 [제3자 고지](THIRD_PARTY_NOTICES.md)와 [라이선스 원문](LICENSES/)을 확인하세요.

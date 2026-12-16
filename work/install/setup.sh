@@ -24,6 +24,7 @@ else
         echo 'FEX-Emu 설치 상태와 play.sh에 고정된 버전 해시를 확인하세요.' >&2
         exit 1
     }
+    install -m600 notices.txt "$HOME/mf32/notices.txt"
 fi
 echo 'Steam을 다시 시작하고 TCM 호환성에서 FX x64 FEX (isolated Experimental)을 선택하세요.'
 echo '실행 옵션: bash /home/steamos/mf32/play.sh %command%'

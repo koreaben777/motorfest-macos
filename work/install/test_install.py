@@ -9,7 +9,8 @@ repo = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory() as tmp:
     home = Path(tmp)
     env = dict(os.environ, HOME=tmp, PATH=tmp + ':' + os.environ['PATH'])
-    for name in ('install.command', 'work/install/profile', 'work/install/setup.sh',
+    shutil.copytree(repo / 'LICENSES', home / 'LICENSES')
+    for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md', 'work/install/FEX-LICENSE', 'install.command', 'work/install/profile', 'work/install/setup.sh',
                  'work/install/close-connect.exe',
                  'work/fex/play.sh', 'work/fex/finish.py', 'work/wine/proton/x64-fex.sh'):
         (home / name).parent.mkdir(parents=True, exist_ok=True)
@@ -32,6 +33,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert dest.read_bytes() == b'changed' and src.read_bytes() == b'original'
     subprocess.run(['bsdtar', '-xf', disk / 'mf32.img'], cwd=home, check=True)
     subprocess.run(['shasum', '-a', '256', '-c', 'hashes'], cwd=home, check=True)
+    notices = (home / 'notices.txt').read_bytes()
+    for source in [repo / 'LICENSE', repo / 'THIRD_PARTY_NOTICES.md', repo / 'work/install/FEX-LICENSE', *repo.glob('LICENSES/*.txt')]:
+        assert source.read_bytes() in notices, source
     assert (home / 'close-connect.exe').read_bytes() == (repo / 'work/install/close-connect.exe').read_bytes()
     (disk / 'mf32.img').unlink()
     assert subprocess.run(cmd, env=env).returncode != 0

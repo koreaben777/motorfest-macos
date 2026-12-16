@@ -38,11 +38,15 @@ else
     echo "전용 설치 디스크 준비 및 FX 빌드 중"
     mkdir "$stage/ship" "$stage/t32"
     cp work/install/{profile,setup.sh,close-connect.exe} work/fex/{play.sh,finish.py} work/wine/proton/x64-fex.sh "$stage/ship/"
+    for notice in LICENSE THIRD_PARTY_NOTICES.md work/install/FEX-LICENSE LICENSES/*.txt; do
+        printf '\n===== %s =====\n' "$notice"
+        cat "$notice"
+    done > "$stage/ship/notices.txt"
     (
         cd "$stage/ship"
         echo '68b801ce76bbf6c24fad0d5923926c42ca55d0954f54d56e6639b1daa3b15c19  profile' | shasum -a 256 -c -
         echo 'cc93bb76b1c5100df1b761d6e8aa4198358f377ed2c2b844bce17c4a173b31d8  close-connect.exe' | shasum -a 256 -c -
-        shasum -a 256 profile setup.sh play.sh finish.py close-connect.exe x64-fex.sh > hashes
+        shasum -a 256 profile setup.sh play.sh finish.py close-connect.exe x64-fex.sh notices.txt > hashes
     )
     hdiutil makehybrid -iso -joliet -default-volume-name MF32 -o "$stage/mf32.iso" "$stage/ship"
     mv "$stage/mf32.iso" "$stage/t32/mf32.img"

@@ -1,0 +1,23 @@
+Wine 11.0 — copyright lines from patched upstream files
+
+dlls/ntdll/unix/system.c
+Copyright 1996-1998 Marcus Meissner
+
+dlls/ntdll/unix/virtual.c
+Copyright 1997, 2002, 2020 Alexandre Julliard
+
+dlls/user32/user_main.c
+Copyright 2000 Alexandre Julliard
+
+dlls/winevulkan/make_vulkan
+Copyright 2017-2018 Roderick Colenbrander
+Copyright 2022 Jacek Caban for CodeWeavers
+
+dlls/wow64win/user.c
+Copyright 2021 Jacek Caban for CodeWeavers
+
+include/ntuser.h
+Copyright 2021 Jacek Caban for CodeWeavers
+
+include/winternl.h
+Copyright (C) the Wine project
