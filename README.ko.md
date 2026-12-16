@@ -1,12 +1,15 @@
 <p align="center">
-  <img src="docs/coast.svg" width="100%" alt="TCM on macOS · Apple silicon driving tests">
+  <img src="docs/coast.svg" width="100%" alt="Independent compatibility tests">
 </p>
 
-# The Crew Motorfest on macOS
+# 호환성 시험 기록
 
 [English](README.md)　·　[설치](#새-mac에-설치하기)　·　[첫 주행](#게임-시작과-종료)　·　[성능](#주행-결과와-남은-과제)　·　[빌드 검증](docs/builds.md)　·　[라이선스](#라이선스)
 
-Apple Silicon Mac의 SteamOS 가상 머신에서 Windows용 **더 크루 모터페스트**를 실행하는 비공식 프로젝트입니다. [FX Steam Launcher](https://github.com/fxgl/steamac), FEX, Proton, MoltenVK를 조합합니다. 설치기는 전용 런처를 빌드하고 원본 SteamOS 디스크를 복제해 사용합니다.
+> [!IMPORTANT]
+> **비공식 호환성 연구입니다.** Ubisoft와 Valve가 이 구성을 허용했는지 확인되지 않았습니다. 미승인 에뮬레이터·대체 런처 제공과 자동 입력에는 약관상 제한이 있습니다. [이용 및 배포 조건](docs/terms.md#한국어-요약)을 먼저 확인하고, 허가가 불분명하면 사용과 배포를 보류하세요.
+
+Apple Silicon Mac의 SteamOS 가상 머신에서 Windows용 **더 크루 모터페스트(The Crew Motorfest)**를 시험했습니다. [FX Steam Launcher](https://github.com/fxgl/steamac), FEX, Proton, MoltenVK를 조합합니다. 설치기는 전용 런처를 빌드하고 원본 SteamOS 디스크를 복제해 사용합니다.
 
 | 시험한 Mac | 실제 주행 | 설치 파일 |
 | --- | --- | --- |
@@ -16,6 +19,8 @@ Apple Silicon Mac의 SteamOS 가상 머신에서 Windows용 **더 크루 모터�
 > 복제 디스크에는 로그인 정보가 남을 수 있습니다. 디스크, 원본 로그, 화면 캡처를 공유하지 마세요. 게임을 종료한 뒤 Steam과 Ubisoft Connect의 동기화가 끝나면 FX를 닫으세요.
 
 ## 새 Mac에 설치하기
+
+아래는 시험에 사용한 절차입니다. 새 설치 매체에서 자동 종료 도구를 제외했습니다. 기존 설치의 [종료 동작과 위험](#종료와-저장)은 그대로입니다.
 
 Apple Silicon, APFS, 인터넷 연결과 **Xcode 전체 버전 및 Metal 도구**가 필요합니다. Xcode를 한 번 열어 초기 설정을 마치세요. 기본 실행은 M5 Pro 15코어·48GB 기준으로 VM에 12 vCPU와 24GiB를 할당하고 게스트 주사율을 120Hz로 지정합니다. 아래 주행 기록은 변경 전 측정값입니다. 게임과 SteamOS, 빌드 공간을 확보하세요. 메모리가 적은 Mac은 검증하지 않았습니다.
 
@@ -75,7 +80,7 @@ Steam에서 게임을 보유하고 Ubisoft Connect에 로그인할 수 있어야
    업데이트와 동기화가 끝나면 **Play**를 선택합니다. 부팅 직후에는 Ubisoft Connect 준비를 위해 게스트 부팅 후 82초가 될 때까지 검은 화면이 보일 수 있습니다.
 3. **시동 걸기**에서 Return을 약 2초 누르고 **이어서 하기**가 나타나면 Return으로 선택합니다. 공지는 Esc로 닫습니다.
 4. 카 미트에서 **나가기**가 표시되면 ⌫ 키를 약 2초 누릅니다. 도로에서 W는 가속, A·D는 조향, S는 제동과 후진입니다.
-5. **Esc → Tab → 게임 종료 → 확인**을 선택하고 약 2분 기다립니다. Steam이 **Play**로 돌아오고 동기화가 끝나면 ⌘Q로 FX를 한 번 종료합니다. 자동 종료가 보류돼 **재개**가 계속 남는 경우에는 게임 종료와 동기화 완료를 확인한 뒤 Control+1 → **Exit game → Confirm**을 사용합니다.
+5. **Esc → Tab → 게임 종료 → 확인**을 선택하고 약 2분 기다립니다. Steam이 **Play**로 돌아오고 동기화가 끝나면 ⌘Q로 FX를 한 번 종료합니다. **재개**가 계속 남는 경우에는 게임 종료와 동기화 완료를 확인한 뒤 Control+1 → **Exit game → Confirm**을 사용합니다.
 
 실행별 로그는 `~/.local/share/fx-u1111/t32/play.*/` 아래의 `vm.stdout`과 `vm.stderr`에 남습니다. 개발 바이너리의 서명이나 격리 상태 검사에 실패하면 실행이 중단됩니다. Steam 업데이트로 FEX 도구의 해시가 바뀐 경우에는 새 버전과 패치의 호환성을 다시 확인해야 합니다.
 
@@ -113,10 +118,12 @@ Steam에서 게임을 보유하고 Ubisoft Connect에 로그인할 수 있어야
 
 ### 종료와 저장
 
-종료 처리 수정 후 메인 메뉴와 카 미트에서 Steam이 각각 약 102초, 105초 만에 **Play**로 돌아왔습니다. [종료 도구](work/fex/close-connect.c)는 게임 종료 후 캐시가 60초간 바뀌지 않고 Connect가 종료에 동의하고 정리 요청에 응답하면 30초를 더 기다립니다. 재확인 후에도 남은 전용 `upc.exe` 하나만 강제 종료합니다. 동기화 징후나 무응답이 감지되면 처리를 보류하지만, 로그와 캐시에 나타나지 않는 미완료 작업은 유실될 수 있습니다.
+이전 설치에서 자동 종료 도구를 시험했을 때 메인 메뉴와 카 미트에서 Steam이 각각 약 102초, 105초 만에 **Play**로 돌아왔습니다. [종료 도구](work/fex/close-connect.c)는 게임 종료 후 캐시가 60초간 바뀌지 않고 Connect가 종료에 동의하고 정리 요청에 응답하면 30초를 더 기다립니다. 재확인 후에도 남은 전용 `upc.exe` 하나만 강제 종료합니다. 동기화 징후나 무응답이 감지되면 처리를 보류하지만, 로그와 캐시에 나타나지 않는 미완료 작업은 유실될 수 있습니다.
 
 별도 디스크로 재접속해 보유 차량 즐겨찾기 한 자리의 변경과 복원을 모두 확인했습니다. 레이스·재화·업적의 저장은 확인하지 않았습니다.
 
 ## 라이선스
 
 이 프로젝트에서 직접 작성한 코드와 문서에는 [MIT 라이선스](LICENSE)를 적용합니다. 포함된 실행 파일의 외부 구성 요소와 원본 프로젝트를 수정하는 패치에는 각각의 라이선스가 적용됩니다. Wine 패치는 LGPL 2.1 이상으로 배포합니다. 재배포 전 [제3자 고지](THIRD_PARTY_NOTICES.md)와 [라이선스 원문](LICENSES/)을 확인하세요.
+
+The Crew와 Ubisoft는 Ubisoft Entertainment의 상표입니다. Mac과 macOS는 Apple Inc.의 상표입니다. 이 프로젝트는 Ubisoft, Valve, Apple, Microsoft와 독립적으로 진행했습니다. [상표 및 권리자 안내](docs/terms.md#names-and-rights)

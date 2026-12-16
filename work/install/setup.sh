@@ -15,8 +15,7 @@ else
 fi
 if [[ -e $HOME/mf32 || -L $HOME/mf32 ]]; then
     [[ ! -L $HOME/mf32 ]] && cmp play.sh "$HOME/mf32/play.sh" &&
-        cmp close-connect.exe "$HOME/mf32/close-connect.exe" &&
-        cmp finish.py "$HOME/mf32/finish.py" && cmp profile "$HOME/mf32/FEX-Emu/usr/bin/FEX" &&
+        cmp profile "$HOME/mf32/FEX-Emu/usr/bin/FEX" &&
         (cd "$HOME/mf32" && sha256sum -c checked) ||
         { echo '기존 mf32 구성을 확인하세요. 덮어쓰지 않습니다.' >&2; exit 1; }
 else

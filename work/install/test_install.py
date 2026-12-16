@@ -11,8 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
     env = dict(os.environ, HOME=tmp, PATH=tmp + ':' + os.environ['PATH'])
     shutil.copytree(repo / 'LICENSES', home / 'LICENSES')
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md', 'work/install/FEX-LICENSE', 'install.command', 'work/install/profile', 'work/install/setup.sh',
-                 'work/install/close-connect.exe',
-                 'work/fex/play.sh', 'work/fex/finish.py', 'work/wine/proton/x64-fex.sh'):
+                 'work/fex/play.sh', 'work/wine/proton/x64-fex.sh'):
         (home / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(repo / name, home / name)
     (home / 'pgrep').write_text('#!/bin/bash\nexit 1\n')
@@ -36,7 +35,9 @@ with tempfile.TemporaryDirectory() as tmp:
     notices = (home / 'notices.txt').read_bytes()
     for source in [repo / 'LICENSE', repo / 'THIRD_PARTY_NOTICES.md', repo / 'work/install/FEX-LICENSE', *repo.glob('LICENSES/*.txt')]:
         assert source.read_bytes() in notices, source
-    assert (home / 'close-connect.exe').read_bytes() == (repo / 'work/install/close-connect.exe').read_bytes()
+    assert not (home / 'close-connect.exe').exists()
+    assert not (home / 'finish.py').exists()
+    assert (home / 'play.sh').read_bytes() == (repo / 'work/fex/play.sh').read_bytes()
     (disk / 'mf32.img').unlink()
     assert subprocess.run(cmd, env=env).returncode != 0
     assert dest.read_bytes() == b'changed'

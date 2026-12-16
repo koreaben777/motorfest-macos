@@ -1,12 +1,15 @@
 <p align="center">
-  <img src="docs/coast.svg" width="100%" alt="TCM on macOS · Apple silicon driving tests">
+  <img src="docs/coast.svg" width="100%" alt="Independent compatibility tests">
 </p>
 
-# The Crew Motorfest on macOS
+# Compatibility study
 
 [한국어](README.ko.md)　·　[Setup](#setup)　·　[First drive](#first-drive)　·　[Performance](#performance)　·　[Build verification](docs/builds.md)　·　[License](#license)
 
-Run the Windows version of **The Crew Motorfest** inside a SteamOS virtual machine on Apple silicon. This unofficial experiment combines [FX Steam Launcher](https://github.com/fxgl/steamac), FEX, Proton and MoltenVK. The installer builds a separate launcher and clones your local SteamOS disk so you can keep the original installation intact.
+> [!IMPORTANT]
+> **Independent research.** Permission from Ubisoft and Valve for this configuration is unconfirmed. Restrictions on unauthorized emulators, alternative launchers and automation may apply. Read the [terms and distribution notes](docs/terms.md) first. Pause use and distribution if permission is unclear.
+
+We tested the Windows version of **The Crew Motorfest** in a SteamOS virtual machine on a Mac with Apple silicon running macOS. The experiment combines [FX Steam Launcher](https://github.com/fxgl/steamac), FEX, Proton and MoltenVK. The installer builds a separate launcher and clones your local SteamOS disk so you can keep the original installation intact.
 
 | Test Mac | On the road | Binary verification |
 | --- | --- | --- |
@@ -16,6 +19,8 @@ Run the Windows version of **The Crew Motorfest** inside a SteamOS virtual machi
 > The cloned disk can contain signed-in accounts. Keep it, raw logs and screenshots private. Wait for Steam and Ubisoft Connect to finish syncing before closing FX. Save persistence was checked with a vehicle favorite only. Race progress, currency and achievements remain unverified.
 
 ## Setup
+
+These steps document the test environment. New installation media omit the automatic exit helper. Existing guest installations are unchanged.
 
 - **Mac** — Apple silicon, APFS and room for SteamOS, the game, build files and disk changes. The launcher requests 12 vCPUs, 24 GiB of RAM and 120 Hz. Lower-memory Macs are untested.
 - **Tools** — Full Xcode with Metal tools. Open Xcode once to complete setup. Use a regular account with no spaces in its home path.
@@ -61,9 +66,9 @@ Close other FX VMs. Open [모터페스트.command](모터페스트.command) in F
 - **Display** — The launcher prefers the built-in screen. Set Steam → Motorfest → Properties → General → Maximum Game Resolution to **Native**. The in-game render resolution is a separate setting.
 - **Launch** — Wait for updates and sync, then press Play. The screen may stay black until about 82 seconds after guest boot. First launch may require Ubisoft Connect sign-in and runtime installation.
 - **Drive** — Hold Return for about two seconds at Start Your Engine, select Continue and dismiss notices with Esc. Hold Backspace (⌫) to leave the Car Meet. Use W to accelerate, A/D to steer and S to brake or reverse.
-- **Exit** — Press Esc, then Tab, choose Quit Game and confirm. Allow about two minutes for Steam to show Play again. If Resume persists after the game has closed and sync has finished, use Control+1 → Exit game → Confirm. Quit FX with ⌘Q once sync completes.
+- **Exit** — Press Esc, then Tab, choose Quit Game and confirm. Wait for Steam to show Play again. If Resume persists after the game has closed and sync has finished, use Control+1 → Exit game → Confirm. Quit FX with ⌘Q once sync completes.
 
-The [exit helper](work/fex/close-connect.c) may forcibly stop a remaining Ubisoft Connect process after its checks and waiting period. Unreported pending writes could still be lost. For startup failures, inspect `~/.local/share/fx-u1111/t32/play.*/vm.stderr` and `vm.stdout` locally.
+On older installations, the [exit helper](work/fex/close-connect.c) may forcibly stop a remaining Ubisoft Connect process after its checks and waiting period. Unreported pending writes could still be lost. For startup failures, inspect `~/.local/share/fx-u1111/t32/play.*/vm.stderr` and `vm.stdout` locally.
 
 ## Performance
 
@@ -104,4 +109,4 @@ The `--p01` option requires a separately prepared development VM and build. Norm
 
 Original project code and documentation are available under the [MIT License](LICENSE). Bundled executables include third-party components. Upstream patches carry the terms of their respective projects, including LGPL-2.1-or-later for Wine. See [third-party notices](THIRD_PARTY_NOTICES.md) and [license texts](LICENSES/) before redistributing files.
 
-The game, accounts and VM images are excluded. This independent project is unaffiliated with Ubisoft, Valve and Apple.
+The game, accounts and VM images are excluded. The Crew and Ubisoft are trademarks of Ubisoft Entertainment. Mac and macOS are trademarks of Apple Inc. This independent project is unaffiliated with Ubisoft, Valve, Apple and Microsoft. [Trademark credits](docs/terms.md#names-and-rights)

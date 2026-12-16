@@ -30,7 +30,7 @@ class Motorfest(unittest.TestCase):
             proton = Path(home) / '.local/share/Steam/compatibilitytools.d/fx_x64_fex/proton'
             launch = ['waitforexitandrun', '--', str(proton), 'waitforexitandrun', '/The Crew/TheCrewMotorfest.exe']
             seen = subprocess.check_output(args[:3] + launch, env=env, text=True).splitlines()
-            self.assertEqual(seen, launch[:2] + ['/usr/bin/python3', '-I', '-B', str(directory / 'finish.py')] + launch[2:])
+            self.assertEqual(seen, launch)
             launcher = stock.parents[2] / 'compatdata/2698940-fx-x64/pfx/drive_c/Program Files (x86)/Ubisoft/Ubisoft Game Launcher'
             launcher.mkdir(parents=True)
             (launcher / 'upc.exe').touch()

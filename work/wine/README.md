@@ -153,7 +153,7 @@ bash ./run.sh /opt/wine-nthe /tmp/nthe-check "$A/notify.exe" "$A/locate.exe"   #
 
 - `sdk-build.sh` · 공식 steamrt4 SDK 컨테이너 안에서 Proton `experimental_11.0`이 고정한 Wine `9e1b158b`를 빌드한다. Proton 공개 빌드 설정을 참고했고, 일부 타깃만 빌드한다. 패치 전후로 다른 파일 6개를 `changed.txt`에 적는다. 그중 4개(`ntdll.so`, `win32u.so`, `user32.dll`, `wow64win.dll`)는 별도 비교로 골랐다. 나머지 2개는 PE 체크섬과 빌드 ID만 다르다.
 - `nt-guest.sh` · 게스트 Konsole에서 실행한다. `install`은 공식 x86-64 Experimental을 `compatibilitytools.d/proton_exp_nthe`로 복사한 뒤 그 4개 파일만 바꾼다. `summary`는 본문 원문 없이 제목, 허용 구절 일치 여부, 종료 수치만 요약한다.
-- `fx-run.sh`, `fxctl.py` · 사본 디스크와 앱 사본으로 FX를 띄우고, DebugControl FIFO로 입력·화면 OCR을 한다.
+- `fx-run.sh` · 사본 디스크와 앱 사본으로 FX를 띄운다. 과거 입력 시험 도구는 배포에서 제외했다. [이용 조건](../../docs/terms.md#한국어-요약)을 확인한다.
 
 결과는 다음과 같다. 합성 `notify.exe`는 Steam Play로 실행하지 않았다. Konsole에서 FEX → SLR 4.0 → 도구 `proton`을 직접 실행했고, 상자 표시, rc 0, stub FIXME 0줄을 보였다. 실제 게임은 Steam Play에서 이 도구를 지정해 실행했다. 이때 게임 자체 오류창 `Error at hooking API "NtProtectVirtualMemory"`가 떴다.
 

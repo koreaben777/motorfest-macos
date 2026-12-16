@@ -16,7 +16,7 @@ if [[ $# == 1 && $1 == prepare ]]; then
     [[ $(sha256sum "$stock/$tool" | cut -d' ' -f1) == b00989c2292453b8fd3e0cee11ca02f749eb1ed23eaa451c23430d5e2e159d2c ]] || exit 1
     mkdir -m700 "$localdir" "$localdir/cache"
     cp -a "$stock" "$localdir/FEX-Emu"
-    install -m700 play.sh finish.py close-connect.exe "$localdir/"
+    install -m700 play.sh "$localdir/"
     install -m700 profile "$localdir/FEX-Emu/usr/bin/FEX"
     cmp -s profile "$localdir/FEX-Emu/usr/bin/FEX"
     cd "$localdir"
@@ -56,13 +56,6 @@ for i in "${!args[@]}"; do
         export PROTON_NO_NTSYNC=0 FEX_DISKCACHE=0 FEX_DISKCACHEPATH="$localdir/cache/"
         export FEX_SMCCHECKS=full FEX_MAXINST=1024
         export vk_x11_override_min_image_count=3 vk_x11_strict_image_count=true
-        for j in "${!args[@]}"; do
-            if [[ ${args[j]} == "$HOME/.local/share/Steam/compatibilitytools.d/fx_x64_fex/proton" &&
-                  ${args[j+1]:-} == waitforexitandrun && ( ${args[j+2]:-} == */TheCrewMotorfest.exe || ${args[j+2]:-} == */TheCrewMotorfest_BE.exe ) ]]; then
-                args=("${args[@]:0:j}" /usr/bin/python3 -I -B "$localdir/finish.py" "${args[@]:j}")
-                break
-            fi
-        done
         exec "${args[@]}"
     fi
 done

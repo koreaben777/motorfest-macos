@@ -22,7 +22,9 @@ The FEX link inputs include both rpmalloc and jemalloc. The notices below also c
 | range-v3, tiny-json, cpp-optparse | [range-v3](LICENSES/range-v3.txt) · [tiny-json](LICENSES/tiny-json.txt) · [cpp-optparse](LICENSES/cpp-optparse.txt) |
 | Cephes and Berkeley SoftFloat Release 3e | [Cephes](LICENSES/Cephes.txt) · [SoftFloat](LICENSES/SoftFloat.txt) |
 
-### Windows exit helper
+### Windows exit helper (archived)
+
+The repository retains this artifact for verification. New guest installation media exclude the helper and its monitor.
 
 [close-connect.exe](work/install/close-connect.exe) is built from the project's [MIT-licensed C source](work/fex/close-connect.c). The [byte-identical rebuild](docs/builds.md#windows-helper) used MinGW-w64 development files `12.0.0-5`, GCC win32 and its runtime `14.2.0-19+27+b1`, and binutils `2.44-3+12+b1`. See the [MinGW-w64 runtime notices](LICENSES/MinGW-runtime.txt), [MinGW-w64 licensing](LICENSES/MinGW.txt), [GNU GPL v3](LICENSES/GPL-3.0.txt) and [GCC Runtime Library Exception 3.1](LICENSES/GCC-exception-3.1.txt). The [Debian package copyright file](LICENSES/MinGW-Debian.txt) comes from the SDK used for verification. It covers the full development package, including components outside this helper.
 

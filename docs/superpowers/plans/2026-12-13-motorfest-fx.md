@@ -201,10 +201,10 @@ FX 1.10.2와 MoltenVK 수정본(`a493a37d`)을 넣은 `FX Motorfest 20.app`, 같
 
 **최종 상태** · 성공으로 확인한 것은 타이틀 통과 입력 경로와 숨은 FX 시트 문제다. 인증 완료, 월드 진입, 가속·제동·조향, 주행·완주, 저장, 재실행 뒤 10분 주행은 미확인이다. 남은 병목은 로그인 단계 오류다. 원인이 Ubisoft 서비스·계정 상태, BattlEye(ARM64 Proton/FEX), 게스트 네트워크 중 어디인지는 사람의 판단이나 정상 지원 경로로 확인해야 한다. attempt9의 게스트 로그 확인에서 오류 시각의 Ubisoft Connect 기록은 0건이었다. Ubisoft Connect 클라이언트 쪽 거부 근거는 없지만, 거절 주체도 특정하지 못했다. 원본 SteamOS 디스크의 수정 시각(02:24:20)은 그대로이고 새 macOS 충돌 보고는 없었다.
 
-**최소 변경과 재현** · 앱·게임·FX 소스는 바꾸지 않았다. 아래 도구를 `work/`에 추가했다.
+**과거 시험 기록** · 게임 입력 도구는 배포 대상에서 제외했다. [이용 조건](../../terms.md#한국어-요약)을 확인하고 자동 입력 시험은 재현하지 않는다.
 
-- [title-input.py](../../../work/title-input.py) · 문구와 게임 포커스를 다시 확인한 뒤 입력을 한 번 보내고 전후 화면을 캡처한다. 기록에는 프레임 이름만 남긴다.
-- [keyhold.swift](../../../work/keyhold.swift) · 지정한 FX 프로세스에만 keyDown, 유지, keyUp을 보낸다. 사람 조작이나 포커스 이탈이 감지되면 그 키만 뗀다.
+- title-input.py(배포 제외) · 문구와 게임 포커스를 다시 확인한 뒤 입력을 한 번 보내고 전후 화면을 캡처한다. 기록에는 프레임 이름만 남긴다.
+- keyhold.swift(배포 제외) · 지정한 FX 프로세스에만 keyDown, 유지, keyUp을 보낸다. 사람 조작이나 포커스 이탈이 감지되면 그 키만 뗀다.
 - [fx-sheet.swift](../../../work/fx-sheet.swift) · FX 창의 시트를 읽는다. 드라이버 재시작 시트에서는 "Not now"만 누른다.
 - [ocr.swift](../../../work/ocr.swift)와 [trial-run.sh](../../../work/trial-run.sh) · 임시 폴더에만 있던 OCR 소스와 시험 실행 스크립트를 복사했다.
 
@@ -222,7 +222,7 @@ FX 1.10.2와 MoltenVK 수정본(`a493a37d`)을 넣은 `FX Motorfest 20.app`, 같
 - 임시 폴더의 가짜 앱으로 `trial-run.sh`를 8가지 경우로 실행했다. 사본 누락, 앱 링크, 디스크 링크, 끊어진 `vm.stderr` 링크, 남은 `vm.stdout`, 일반 파일 FIFO, 링크 FIFO에서는 실행 파일을 띄우기 전에 거부했다. 모두 정상인 경우에만 가짜 실행 파일이 돌았다.
 - `keyhold`와 `fx-sheet`는 FX가 아닌 PID를 거부했다. `fx-sheet`는 Finder를 읽기 전용으로 조회해 "windows 2, sheets 0"을 출력했고, 이 결과는 `title-input.py`에서 창이 1개가 아니라 거부된다.
 
-Swift 도구는 `swiftc -O <파일>.swift -o <출력>`으로 빌드한다. 접근성과 이벤트 게시 권한이 필요하다. `trial-run.sh`, OCR 빌드본(`ocr`), 앱 사본, 디스크 복제본을 공백 없는 경로의 한 폴더에 두고 `bash trial-run.sh "FX Motorfest 20.app" moltenvk`로 실행한다. 게임을 시작한 뒤 `fx-sheet <창 PID> <실행 파일> press-not-now`를 실행하고, 이어서 `KEYHOLD=… FXSHEET=… python3 work/title-input.py <폴더> hold-return 500`을 실행한다. 창 PID는 감독 steamac-vm의 자식이다.
+자동 입력에 사용한 시험 도구의 빌드와 실행 절차는 생략한다.
 
 **증거 위치** · `<로컬 임시 폴더>/scratchpad/trial/`의 `attempt7/`, `attempt8/`에 VM 로그와 입력별 로그가 있다. `attempt9/`에는 데스크톱 로그 확인 부팅의 VM 로그와 `type.py`가 있다. 프레임은 같은 폴더의 `frame-<나노초>*.png`다. 임시 폴더라 macOS가 정리할 수 있다. 프레임에는 계정 표시 이름이 보이므로 외부로 보내지 않는다.
 
@@ -376,7 +376,7 @@ Swift 도구는 `swiftc -O <파일>.swift -o <출력>`으로 빌드한다. 접�
 - <a id="d27"></a>**D27(2026-12-14, Mesa Venus 명령 처리 비교, t15)** · D26과 같은 도구와 분리 prefix에서 Wine 진단 로그를 끄고 `FEX_SMCCHECKS=full VN_PERF=no_multi_ring %command%`로 Play 1회. Steam의 선택적 Vulkan 셰이더 사전 처리에 Skip을 사용했다. FX 1.11.1의 `guest/mesa/versions.env`에서 고정한 [Mesa vn_common.c](https://gitlab.freedesktop.org/mesa/mesa/-/blob/4cf0989083d25b92d02c6fef2bed934ad77b4ecd/src/virtio/vulkan/vn_common.c#L295-301)는 이 옵션을 받으면 스레드별 ring을 구하는 곳에서 인스턴스 기본 ring을 반환한다. [vn_image.c](https://gitlab.freedesktop.org/mesa/mesa/-/blob/4cf0989083d25b92d02c6fef2bed934ad77b4ecd/src/virtio/vulkan/vn_image.c)의 이미지와 이미지 뷰 생성은 원래도 primary_ring을 사용한다. 따라서 이 비교는 다른 스레드의 처리 순서 영향도 함께 본다.
   - **관찰** · 20:42:44에 같은 게임 로고와 pipeline cache가 보였다. 이후 검은 화면을 거쳐 20:44:24에 Steam의 Play로 돌아왔다. FX run 409초, play 118초. 이 구간에 `vkCreateImageView resulted in CS error`는 0건이며, 게임 컨텍스트 32·33·34·36의 정리 기록에서 ring 식별자는 각각 하나였다. 게스트 커널이 부팅 후 1924.454초에 메모리 부족으로 `TheCrewMotorfes` 프로세스를 종료했다(t15/b1/vm.stdout 242행). VM RAM은 기본 16GiB였다. 이때 게임 하나의 익명 상주 메모리 약 4GiB를 전체 VM 사용량으로 볼 수 없다.
   - **정리** · Steam에서 Default(ARM64)와 실행 옵션 공란 복귀를 다시 확인했다. 반입 디스크를 마운트 해제하고 20:48:02에 FIFO quit을 한 번 보냈다. System Power Off, rc 0, 호스트 plist 내용과 원본·t14 디스크 inode 및 수정 시각 불변. D25~27의 호스트 기록은 `~/.local/share/fx-u1111/t15/b1`에 있다. D25·26의 Wine 원문은 게스트 tmpfs에서만 읽었고 D27은 별도 Wine 진단을 켜지 않았다.
-  - **캡처** · FX가 기본 프레임 뒤에 창 이미지를 비동기로 저장해 147개 요청에서 441개 임시 이미지가 남았다. t15의 사설 cap에서 요청과 저장 완료 기록이 각 한 번 있는 정확한 이름, 내 소유 일반 파일·단일 링크 여부를 확인한 뒤 해당 이미지만 정리했다. [fxctl.py](../../../work/wine/proton/fxctl.py)는 요청별 창 완료 로그를 최대 5초 기다린 뒤 기존 정리를 수행하도록 변경했다. 지연 저장 모의 검사와 이후 실제 캡처에서 정리를 확인했다. 더 긴 지연은 보장하지 않는다. 종료 시 cap 잔여 파일은 0개다.
+  - **캡처** · FX가 기본 프레임 뒤에 창 이미지를 비동기로 저장해 147개 요청에서 441개 임시 이미지가 남았다. t15의 사설 cap에서 요청과 저장 완료 기록이 각 한 번 있는 정확한 이름, 내 소유 일반 파일·단일 링크 여부를 확인한 뒤 해당 이미지만 정리했다. fxctl.py(배포 제외)는 요청별 창 완료 로그를 최대 5초 기다린 뒤 기존 정리를 수행하도록 변경했다. 지연 저장 모의 검사와 이후 실제 캡처에서 정리를 확인했다. 더 긴 지연은 보장하지 않는다. 종료 시 cap 잔여 파일은 0개다.
 - <a id="d28"></a>**D28(2026-12-14, 24GiB VM에 D27 설정 재적용, t16)** · t15 종료 디스크를 clonefile로 복제했다. 20:48:44경 같은 개발 런처에서 부팅했다. 시험용 `t16/once.sh`와 [fx-dev-run.sh](../../../work/wine/proton/fx-dev-run.sh)의 유일한 차이는 FX의 `--mem 24576` 인자다. 48GiB Mac에서 VM 24GiB, 그래픽에 광고한 예산 12GiB, 호스트 예비 12GiB였다. 그래픽 예산도 이전 16GiB에서 줄었고 부팅 상태와 캐시도 다르다. Steam의 호환 도구와 실행 옵션은 D27과 같았다.
   - **결과** · 20:54:51.975 컨텍스트 33, 객체 6256에 형식 14와 요구 형식 10 불일치, `vkCreateImageView` 오류, `vn_dispatch_command failed`가 이어졌다(t16/b1/vm.stderr 546~548행). 검은 화면이 2분 넘게 이어졌다. Ctrl+1에는 화면 변화가 없었고 Shift+Tab으로 Steam 메뉴를 열어 Exit game과 일반 종료 확인을 선택했다. 게임 컨텍스트 33~36의 정리 기록에 각 ring 하나가 보였다. FX run 459초, play 204초. 이 실행에서 게스트 OOM 종료는 관찰되지 않았다. D27에서 한 번 사라진 Vulkan 오류는 이 조건에서 재현됐다.
 - <a id="d29"></a>**D29(2026-12-14, 이미지 생성 동기화 비교, t16)** · D28과 같은 부팅에서 `FEX_SMCCHECKS=full VN_PERF=no_multi_ring,no_async_image_create %command%`로 Play 1회. [Mesa의 이미지 생성 코드](https://gitlab.freedesktop.org/mesa/mesa/-/blob/4cf0989083d25b92d02c6fef2bed934ad77b4ecd/src/virtio/vulkan/vn_image.c)는 `no_async_image_create`가 켜지면 이미지 메모리 요구량 캐시 초기화를 생략한다. 캐시 적중 때 이미지 생성을 비동기로 보내는 경로에 대한 비교다. Steam에 입력한 값은 화면으로 확인했고 Mesa가 선택한 내부 분기는 확인하지 않았다.

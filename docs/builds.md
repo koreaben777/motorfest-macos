@@ -6,7 +6,7 @@ Both offline rebuilds matched the checked-in files byte for byte on December 16,
 
 ## Verify the downloads
 
-Run from the repository root on macOS. The installer checks the same SHA-256 values before creating the guest installation disk.
+Run from the repository root on macOS. The installer checks the FEX hash before creating the guest installation disk. The Windows helper remains in the repository for historical verification and is excluded from new media.
 
 ```sh
 shasum -a 256 -c <<'SUMS'
