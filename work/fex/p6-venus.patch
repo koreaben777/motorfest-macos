@@ -1,0 +1,31 @@
+--- a/host/launcher/Sources/steamac-vm/main.swift
++++ b/host/launcher/Sources/steamac-vm/main.swift
+@@ -725,4 +725,18 @@
+     console.start()
+     vm.start()
++    let trace = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "fx.p6", qos: .utility))
++    trace.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
++    trace.setEventHandler {
++        guard PerfStats.shared != nil else { return }
++        var ctrl: UInt64 = 0, ring: UInt64 = 0
++        let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
++        let result = krun_gpu_get_activity(ctxId, &ctrl, &ring)
++        let end = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
++        if result == 0 {
++            LogOutput.write("[steamac-vm] perf: p6-ns \(start) \(end) \(ctrl) \(ring)\n")
++        }
++    }
++    trace.resume()
++    defer { trace.cancel() }
+     withExtendedLifetime((presenter, gamepad, progressPort, keyboardLayouts, supervisorWatch, perfSubscription, gamePause, suspender, clipboard,
+                           gameStats, streamCapture, streamInput, streamHost, streamPrompt, streamSubscription, streamStatusSubscription)) {
+--- a/host/launcher/Sources/steamac-vm/Stall.swift
++++ b/host/launcher/Sources/steamac-vm/Stall.swift
+@@ -144,4 +144,7 @@
+         guestLoad = load
+         guestUptimeMs = uptimeMs
++        if PerfStats.shared != nil {
++            LogOutput.write("[steamac-vm] perf: p6-clock \(Int(lastAlive * 1e9)) \(uptimeMs)\n")
++        }
+     }
+ 

@@ -271,6 +271,16 @@ static int check_semaphore_values(PFN_vkGetInstanceProcAddr lookup, VkInstance i
         CHECK(vkQueueSubmit(queue, 3, submits, VK_NULL_HANDLE));
         CHECK(vkQueueWaitIdle(queue));
     }
+    // 한 번에 제출한 두 신호를 다음 작업이 모두 소비해야 한다.
+    const VkSemaphore pair[] = {first, second};
+    const VkPipelineStageFlags stages[] = {stage, stage};
+    const VkSubmitInfo both[] = {
+        {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .signalSemaphoreCount = 2, .pSignalSemaphores = pair},
+        {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 2, .pWaitSemaphores = pair,
+         .pWaitDstStageMask = stages},
+    };
+    CHECK(vkQueueSubmit(queue, 2, both, VK_NULL_HANDLE));
+    CHECK(vkQueueWaitIdle(queue));
     vkDestroySemaphore(device, second, NULL);
     vkDestroySemaphore(device, first, NULL);
     return 0;

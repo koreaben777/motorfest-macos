@@ -21,6 +21,18 @@ if [[ ${FX_P34:-0} != 0 && ( ${FX_P34:-0} != 1 || ${FX_QUEUE_CACHE:-0} != 1 ) ]]
     echo 'FX_P34=1은 FX_QUEUE_CACHE=1과 함께 사용하세요.' >&2
     exit 2
 fi
+if [[ ${FX_P5:-0} != 0 && ( ${FX_P5:-0} != 1 || ${FX_P34:-0} != 1 ) ]]; then
+    echo 'P5 계측에는 FX_P5=1과 FX_P34=1이 필요합니다.' >&2
+    exit 2
+fi
+if [[ ${FX_P6:-0} != 0 && ( ${FX_P6:-0} != 1 || ${FX_P34:-0} != 1 ) ]]; then
+    echo 'P6 제출 최적화에는 FX_P6=1과 FX_P34=1이 필요합니다.' >&2
+    exit 2
+fi
+if [[ ${FX_P6_TRACE:-0} != 0 && ( ${FX_P6_TRACE:-0} != 1 || ${FX_P34:-0} != 1 || ${FX_P5:-0} != 0 ) ]]; then
+    echo 'P6 제출 추적은 P3·P4에서 P5를 끄고 사용하세요.' >&2
+    exit 2
+fi
 case "$containers" in
     default|stl) ;;
     *) echo "지원하는 컨테이너 설정: default, stl" >&2; exit 2 ;;
@@ -102,6 +114,16 @@ if [[ $containers == stl ]]; then
     cmake -S "$src" -B build -DSPIRV_CROSS_FORCE_STL_TYPES=ON
 fi
 printf '#define MVK_PATCH_REVISION 0x%s\n' "$rev" > mvk/MoltenVK/MoltenVK/GPUObjects/MVKPatchRevision.h
+# 시간만 기록하는 시험 전용 빌드다. 셰이더 변환과 캐시 식별자는 P3·P4 그대로 유지한다.
+if [[ ${FX_P5:-0} == 1 ]]; then
+    git -C mvk apply "$src/p5-timing.patch"
+fi
+if [[ ${FX_P6:-0} == 1 ]]; then
+    git -C mvk apply "$src/p6-submit.patch"
+fi
+if [[ ${FX_P6_TRACE:-0} == 1 ]]; then
+    git -C mvk apply "$src/p6-trace.patch"
+fi
 cmake --build build --target translate MoltenVK --parallel 4
 for test in sets images bool; do build/translate "$test.spv" >"$test.fixed.metal"; done
 echo "Metal OK ($rev)"

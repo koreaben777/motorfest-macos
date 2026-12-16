@@ -2,12 +2,19 @@
 #define VK_USE_PLATFORM_XLIB_KHR
 #include <vulkan/vulkan.h>
 #include <stdio.h>
+#include <time.h>
 #include <unistd.h>
 
 #define REQUIRE(expr) do { if (!(expr)) { printf("FAIL %s\n", #expr); return 1; } } while (0)
 #define VK(fn, ...) do { puts("STEP " #fn); VkResult r = fn(__VA_ARGS__); \
     if (r == VK_SUBOPTIMAL_KHR) puts("SUBOPTIMAL " #fn); \
     else if (r != VK_SUCCESS) { printf("FAIL %s %d\n", #fn, r); return 1; } } while (0)
+
+static unsigned long long boot_ns(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_BOOTTIME, &t)) return 0;
+    return t.tv_sec * 1000000000ULL + t.tv_nsec;
+}
 
 int main(void) {
     setbuf(stdout, NULL);
@@ -107,11 +114,16 @@ int main(void) {
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,NULL,0,NULL,1,&b);
         VK(vkEndCommandBuffer, cmd);
         VkSubmitInfo submit = {.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount=1, .pCommandBuffers=&cmd};
-        VK(vkQueueSubmit, queue, 1, &submit, VK_NULL_HANDLE);
+        puts("STEP vkQueueSubmit");
+        unsigned long long start = boot_ns();
+        VkResult submitted = vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE);
+        unsigned long long end = boot_ns();
+        REQUIRE(submitted == VK_SUCCESS && start && end >= start);
         VkPresentInfoKHR present = {.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
             .swapchainCount=1, .pSwapchains=&chain, .pImageIndices=&idx};
         VK(vkQueuePresentKHR, queue, &present);
         VK(vkQueueWaitIdle, queue);
+        printf("P6 submit-ns %llu %llu\n", start, end);
         usleep(250000);
     }
     vkDestroyFence(device,fence,NULL);

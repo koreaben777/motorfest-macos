@@ -1,0 +1,22 @@
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
+@@ -89,11 +89,13 @@
+ 		_execQueueJobCount++;
+ 
+-		dispatch_async(_execQueue, ^{
+-			execute(qSubmit);
++		dispatch_async_f(_execQueue, qSubmit, [](void* context) {
++			auto* submission = static_cast<MVKQueueSubmission*>(context);
++			MVKQueue* queue = submission->_queue;  // execute() may destroy the submission.
++			execute(submission);
+ 
+-			std::unique_lock execLock(_execQueueMutex);
+-			if (!--_execQueueJobCount)
+-				_execQueueConditionVariable.notify_all();
+-		} );
++			std::unique_lock execLock(queue->_execQueueMutex);
++			if (!--queue->_execQueueJobCount)
++				queue->_execQueueConditionVariable.notify_all();
++		});
+ 	} else {
+ 		rslt = execute(qSubmit);

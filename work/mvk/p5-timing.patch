@@ -1,0 +1,54 @@
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKQueue.h
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueue.h
+@@ -269,4 +269,7 @@
+ 	virtual void submitCommandBuffers() {}
+ 
++	// P5 diagnostic build only. One CPU span per Vulkan submission, even on split commits.
++	uint64_t _p5Created = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++	uint64_t _p5Entered = 0, _p5Encode = 0, _p5Encoded = 0;
+ 	MVKCommandEncodingContext _encodingContext;
+ 	MVKSmallVector<MVKSemaphoreSubmitInfo> _signalSemaphores;
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
+@@ -469,4 +469,5 @@
+ 
+ VkResult MVKQueueCommandBufferSubmission::execute() {
++	_p5Entered = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+ 
+ 	_queue->_submissionCaptureScope->beginScope();
+@@ -479,5 +480,7 @@
+ 
+ 	// Submit each command buffer.
++	_p5Encode = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+ 	submitCommandBuffers();
++	_p5Encoded = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+ 
+ 	// If using encoded semaphore signaling, do so now.
+@@ -555,17 +558,18 @@
+ 	MVKDevice* device = getDevice();
+ 	if (mtlCmdBuff) { device->beginMetalSubmission(); }
+-	const double submitted = startTime ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9 : 0;
++	const uint64_t created = signalCompletion ? _p5Created : 0;
++	const uint64_t entered = _p5Entered, encode = _p5Encode, encoded = _p5Encoded;
++	const uint64_t submitted = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+ 	[mtlCmdBuff addCompletedHandler: ^(id<MTLCommandBuffer> mtlCB) {
+ 		addPerformanceInterval(getPerformanceStats().queue.mtlCommandBufferExecution, startTime);
+ 		if (signalCompletion) { this->finish(); }	// May delete this submission.
+ 		device->endMetalSubmission();
+-		// The callback can run well after GPU execution. Never read the destroyed submission here.
+-		if (submitted) {
+-			const double begin = mtlCB.GPUStartTime, end = mtlCB.GPUEndTime;
+-			if (begin >= submitted && end >= begin && end - submitted >= 0.012) {
+-				fprintf(stderr, "perf: gpu-us %llu wait-ms=%.3f run-ms=%.3f\n",
+-						(unsigned long long)(end * 1e6), (begin - submitted) * 1000, (end - begin) * 1000);
+-			}
+-		}
++		// Use only captured scalars and the callback argument after finish().
++		// Zero start/end marks unavailable GPU timing, never a zero-duration job.
++		const double begin = mtlCB.GPUStartTime, end = mtlCB.GPUEndTime;
++		const bool valid = mtlCB.status == MTLCommandBufferStatusCompleted && begin > 0 && end >= begin;
++		fprintf(stderr, "perf: p5-ns %llu %llu %llu %llu %llu %llu %llu\n",
++			created, entered, encode, encoded, submitted,
++			valid ? (uint64_t)(begin * 1e9) : 0, valid ? (uint64_t)(end * 1e9) : 0);
+ 	}];
+ 

@@ -1,0 +1,37 @@
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKQueue.mm
+@@ -19,4 +19,5 @@
+ #include "MVKInstance.h"
+ #include "MVKQueue.h"
++#include <atomic>
+ #include "MVKSurface.h"
+ #include "MVKSwapchain.h"
+@@ -105,6 +106,28 @@
+ static inline uint32_t getCommandBufferCount(const VkSubmitInfo* pSubmitInfo) { return pSubmitInfo->commandBufferCount; }
+ 
++// One process-wide timeline for both vkQueueSubmit and vkQueueSubmit2.
++struct P6Submit {
++    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++    uint64_t previous;
++
++    P6Submit() {
++        static atomic<uint64_t> latest{0};
++        previous = latest.load(memory_order_relaxed);
++        while (previous < start && !latest.compare_exchange_weak(previous, start, memory_order_relaxed)) {}
++    }
++
++    ~P6Submit() {
++        const uint64_t end = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++        if (previous >= start) { previous = start; } // concurrent caller already advanced the clock
++        if (start - previous >= 10000000 || end - start >= 1000000 ||
++            start / 1000000000 != previous / 1000000000) {
++            fprintf(stderr, "perf: p6-submit %llu %llu %llu\n", previous, start, end);
++        }
++    }
++};
++
+ template <typename S>
+ VkResult MVKQueue::submit(uint32_t submitCount, const S* pSubmits, VkFence fence, MVKCommandUse cmdUse) {
++    P6Submit timing;
+ 
+     // Fence-only submission
