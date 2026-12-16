@@ -8,22 +8,23 @@ New guest installs include the notices and license texts in `/home/steamos/mf32/
 
 ### FEX
 
-[work/install/profile](work/install/profile) is a modified Linux ARM64 FEX executable. Copyright (c) 2019 Ryan Houdek and contributors. See the [FEX MIT license](work/install/FEX-LICENSE), [FEX-2612.1 source](https://github.com/FEX-Emu/FEX/tree/FEX-2612.1) and [build notes](work/wine/README.md).
+[work/install/profile](work/install/profile) is a modified Linux ARM64 FEX executable. Copyright (c) 2019 Ryan Houdek and contributors. See the [FEX MIT license](work/install/FEX-LICENSE), [FEX-2612.1 source](https://github.com/FEX-Emu/FEX/tree/FEX-2612.1) and [verified build inputs and binary hashes](docs/builds.md).
 
 The December 2026 FEX changes in [work/fex](work/fex/) cover ARM64 loads, shared code buffers, code validation and translation range lookups. The FEX patches are MIT licensed. The Swift patch in that directory belongs to FX, as listed below.
 
-The following notices cover jemalloc and other dependencies of the FEX source and build configuration. This list includes precautionary notices for code that may be removed by the compiler or linker.
+The FEX link inputs include both rpmalloc and jemalloc. The notices below also cover header dependencies. This list includes precautionary notices for code that may be removed by the compiler or linker.
 
 | Component | License or distribution notice |
 | --- | --- |
+| [FEX rpmalloc fork](https://github.com/FEX-Emu/rpmalloc/tree/ed227446afce6ff505b312bae1e10a3daaeeea39), Mattias Jansson | [rpmalloc permission and disclaimer](LICENSES/rpmalloc.txt) |
 | [FEX jemalloc fork](https://github.com/FEX-Emu/jemalloc/tree/8436195ad5e1bc347d9b39743af3d29abee59f06) | [jemalloc copyright, conditions and disclaimer](LICENSES/jemalloc.txt) |
-| fmt, xxHash, unordered_dense | [fmt](LICENSES/fmt.txt) · [xxHash](LICENSES/xxHash.txt) · [unordered_dense](LICENSES/unordered_dense.txt) |
+| fmt 12.2.1, xxHash 0.8.3, unordered_dense 4.8.1 | [fmt](LICENSES/fmt.txt) · [xxHash](LICENSES/xxHash.txt) · [unordered_dense](LICENSES/unordered_dense.txt) |
 | range-v3, tiny-json, cpp-optparse | [range-v3](LICENSES/range-v3.txt) · [tiny-json](LICENSES/tiny-json.txt) · [cpp-optparse](LICENSES/cpp-optparse.txt) |
 | Cephes and Berkeley SoftFloat Release 3e | [Cephes](LICENSES/Cephes.txt) · [SoftFloat](LICENSES/SoftFloat.txt) |
 
 ### Windows exit helper
 
-[close-connect.exe](work/install/close-connect.exe) is built from the project's [MIT-licensed C source](work/fex/close-connect.c). The executable contains MinGW-w64 and GCC runtime markers. See the [MinGW-w64 runtime notices](LICENSES/MinGW-runtime.txt), [MinGW-w64 licensing](LICENSES/MinGW.txt), [GNU GPL v3](LICENSES/GPL-3.0.txt) and [GCC Runtime Library Exception 3.1](LICENSES/GCC-exception-3.1.txt). The runtime notices use MinGW-w64 v12.0.0 and GCC 14.2 as references. The exact runtime package revisions have not been established.
+[close-connect.exe](work/install/close-connect.exe) is built from the project's [MIT-licensed C source](work/fex/close-connect.c). The [byte-identical rebuild](docs/builds.md#windows-helper) used MinGW-w64 development files `12.0.0-5`, GCC win32 and its runtime `14.2.0-19+27+b1`, and binutils `2.44-3+12+b1`. See the [MinGW-w64 runtime notices](LICENSES/MinGW-runtime.txt), [MinGW-w64 licensing](LICENSES/MinGW.txt), [GNU GPL v3](LICENSES/GPL-3.0.txt) and [GCC Runtime Library Exception 3.1](LICENSES/GCC-exception-3.1.txt). The [Debian package copyright file](LICENSES/MinGW-Debian.txt) comes from the SDK used for verification. It covers the full development package, including components outside this helper.
 
 ## Source patches
 

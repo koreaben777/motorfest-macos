@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="262" viewBox="0 0 960 262" role="img" aria-labelledby="title desc">
+  <title id="title">Two ten-minute free drives at 1280 × 800</title>
+  <desc id="desc">Run 1 averaged 37.90 FPS, with 32.8 in the slowest five seconds. Run 2 averaged 39.48 FPS, with 36.6 in the slowest five seconds.</desc>
+  <rect width="960" height="262" rx="16" fill="#101b38"/>
+  <g font-family="Helvetica,Arial,sans-serif" fill="#f6f8ff">
+    <g font-size="20" font-weight="bold">
+      <text x="36" y="42">M5 Pro · 48 GB</text>
+      <rect x="406" y="26" width="17" height="17" rx="4" fill="#76e6e2"/>
+      <text x="434" y="42">Average FPS</text>
+      <rect x="615" y="26" width="17" height="17" rx="4" fill="#ffbb78"/>
+      <text x="643" y="42">Slowest ~5 s average</text>
+    </g>
+    <path d="M192 68V216M352 68V216M512 68V216M672 68V216M832 68V216" stroke="#394666"/>
+    <g fill="#bfcae0" font-size="17" text-anchor="middle">
+      <text x="192" y="242">0</text><text x="352" y="242">10</text><text x="512" y="242">20</text><text x="672" y="242">30</text><text x="832" y="242">40 FPS</text>
+    </g>
+    <g fill="#76e6e2">
+      <rect x="192" y="76" width="606.4" height="20" rx="4"/>
+      <rect x="192" y="156" width="631.68" height="20" rx="4"/>
+    </g>
+    <g fill="#ffbb78">
+      <rect x="192" y="104" width="524.8" height="20" rx="4"/>
+      <rect x="192" y="184" width="585.6" height="20" rx="4"/>
+    </g>
+    <g font-size="21" font-weight="bold">
+      <text x="36" y="107">Run 01</text><text x="36" y="187">Run 02</text>
+      <text x="810" y="94">37.90</text><text x="729" y="122">32.8</text>
+      <text x="836" y="174">39.48</text><text x="790" y="202">36.6</text>
+    </g>
+  </g>
+</svg>

@@ -1,14 +1,25 @@
+<p align="center">
+  <img src="docs/coast.svg" width="100%" alt="TCM on macOS · Apple silicon driving tests">
+</p>
+
 # The Crew Motorfest on macOS
 
-Apple Silicon Mac에서 FX Steam Launcher의 가상 머신으로 **더 크루 모터페스트(TCM)** 를 실행하기 위한 패치, 실행 스크립트와 시험 기록입니다. 2026년 12월 16일 기준 M5 Pro 48GB에서 월드 진입과 10분 자유 주행을 두 차례 확인했습니다.
+[English](README.md)　·　[설치](#새-mac에-설치하기)　·　[첫 주행](#게임-시작과-종료)　·　[성능](#주행-결과와-남은-과제)　·　[빌드 검증](docs/builds.md)　·　[라이선스](#라이선스)
 
-[English](README.md) · [성능 시험 기록](docs/superpowers/plans/2026-12-16-motorfest-performance.md)
+Apple Silicon Mac의 SteamOS 가상 머신에서 Windows용 **더 크루 모터페스트**를 실행하는 비공식 프로젝트입니다. [FX Steam Launcher](https://github.com/fxgl/steamac), FEX, Proton, MoltenVK를 조합합니다. 설치기는 전용 런처를 빌드하고 원본 SteamOS 디스크를 복제해 사용합니다.
+
+| 시험한 Mac | 실제 주행 | 설치 파일 |
+| --- | --- | --- |
+| M5 Pro · 48GB | [10분씩 두 차례](#주행-결과와-남은-과제) · 평균 37.90 / 39.48 FPS | [실행 파일 2개 재빌드 일치](docs/builds.md) |
+
+> [!WARNING]
+> 복제 디스크에는 로그인 정보가 남을 수 있습니다. 디스크, 원본 로그, 화면 캡처를 공유하지 마세요. 게임을 종료한 뒤 Steam과 Ubisoft Connect의 동기화가 끝나면 FX를 닫으세요.
 
 ## 새 Mac에 설치하기
 
-Apple Silicon, APFS, 인터넷 연결과 **Xcode 전체 버전 및 Metal 도구**가 필요합니다. Xcode를 한 번 열어 초기 설정을 마치세요. 이 워크트리의 일반 실행은 M5 Pro 15코어·48GB 기준으로 VM에 12 vCPU와 24GiB를 할당하고 게스트 주사율을 120Hz로 지정합니다. 아래 주행 기록은 변경 전 측정값입니다. 게임과 SteamOS, 빌드 공간을 확보하세요. 메모리가 적은 Mac은 검증하지 않았습니다.
+Apple Silicon, APFS, 인터넷 연결과 **Xcode 전체 버전 및 Metal 도구**가 필요합니다. Xcode를 한 번 열어 초기 설정을 마치세요. 기본 실행은 M5 Pro 15코어·48GB 기준으로 VM에 12 vCPU와 24GiB를 할당하고 게스트 주사율을 120Hz로 지정합니다. 아래 주행 기록은 변경 전 측정값입니다. 게임과 SteamOS, 빌드 공간을 확보하세요. 메모리가 적은 Mac은 검증하지 않았습니다.
 
-아래 명령으로 저장소를 받습니다.
+홈 경로에 공백이 없는 일반 계정으로 터미널에서 실행하세요. Steam에서 게임을 보유하고 Ubisoft Connect에 로그인할 수 있어야 합니다.
 
 ```bash
 git clone https://github.com/koreaben777/motorfest-macos.git
@@ -36,7 +47,7 @@ cd motorfest-macos
 
 설치 중단 후 같은 설치기로 만든 디스크가 있다면 `./install.command`로 설정 화면에 다시 진입할 수 있습니다. 기존 수동 설치의 `t32`나 `dev`가 발견되면 덮어쓰지 않습니다. Steam에서 제공하는 FEX의 해시가 변경되거나 x86-64 Proton이 없으면 설치가 중단됩니다. 이때는 [호환 도구 조건](work/wine/README.md)을 확인하세요.
 
-게임·계정·VM 이미지는 저장소에 포함되지 않습니다. 복제된 디스크에는 이 Mac의 로그인 정보가 들어갈 수 있으므로 공유하지 마세요. 게스트용 FEX 실행 파일에는 [FEX MIT 라이선스](work/install/FEX-LICENSE)와 [포함된 구성 요소별 조건](THIRD_PARTY_NOTICES.md)이 적용됩니다. 이 워크트리의 새 설치용 FEX와 MoltenVK에는 [t32 주행 시험](docs/superpowers/plans/2026-12-16-motorfest-driving.md) 이후 추가한 [개발용 최적화](docs/superpowers/plans/2026-12-16-motorfest-performance.md)가 포함됩니다. 새 설치 환경의 성능은 별도로 검증하지 않았습니다. P3·P4 통합 시험은 별도 빌드에서 진행했습니다.
+게임·계정·VM 이미지는 저장소에 포함되지 않습니다. 게스트용 FEX 실행 파일에는 [FEX MIT 라이선스](work/install/FEX-LICENSE)와 [포함된 구성 요소별 조건](THIRD_PARTY_NOTICES.md)이 적용됩니다. 새 설치용 FEX와 MoltenVK에는 [t32 주행 시험](docs/superpowers/plans/2026-12-16-motorfest-driving.md) 이후 추가한 [개발용 최적화](docs/superpowers/plans/2026-12-16-motorfest-performance.md)가 포함됩니다. 새 설치 환경의 성능은 별도로 검증하지 않았습니다. P3·P4 통합 시험은 별도 빌드에서 진행했습니다.
 
 ## 설치된 파일 확인
 
@@ -78,14 +89,29 @@ Steam에서 게임을 보유하고 Ubisoft Connect에 로그인할 수 있어야
 
 ## 주행 결과와 남은 과제
 
-M5 Pro 48GB, 게스트 8 vCPU·24GiB, MoltenVK, 1280×800, 낮음 설정에서 측정했습니다.
+### 10분 자유 주행
+
+2026년 12월 16일, M5 Pro 48GB에서 게스트 8 vCPU·24GiB·60Hz, MoltenVK, 1280×800 낮음 설정으로 측정했습니다. 두 번째 주행은 재부팅 후 진행했습니다. 현재 기본 실행 설정과는 차이가 있습니다.
+
+![두 차례 주행의 평균 FPS는 37.90과 39.48, 가장 느린 약 5초 구간은 32.8과 36.6](docs/free-drive.svg)
+
+<details>
+<summary>주행별 측정값 보기</summary>
 
 | 자유 주행 | 평균 FPS | 가장 느린 약 5초 구간의 평균 FPS |
 | --- | ---: | ---: |
 | 1차 10분 | 37.90 | 32.8 |
 | 전용 실행 파일로 재부팅 후 10분 | 39.48 | 36.6 |
 
-게임 내 벤치마크 평균은 별도로 46FPS였습니다. 주행 중 개별 프레임이 33.3ms를 넘은 경우가 있어 30FPS 고정을 보장하지 않습니다. [주행 시험 원문](docs/superpowers/plans/2026-12-16-motorfest-driving.md)과 [성능 계측 방법](docs/superpowers/plans/2026-12-16-motorfest-performance.md)에 측정 조건과 한계를 기록했습니다.
+</details>
+
+### 게임 내 벤치마크
+
+1280×800에서는 평균 46FPS였습니다. 별도 P3·P4 시험 빌드의 3024×1898 낮음 설정에서는 12 vCPU·120Hz, TAA, 렌더 스케일 100%로 한 번 측정해 평균 39FPS를 기록했습니다. 20~60초 사이 가장 긴 표시 간격은 225ms였습니다. 전원 조건이 달라 빌드 간 성능 향상 여부는 판단하기 어렵습니다.
+
+주행 중 개별 프레임이 33.3ms를 넘은 경우가 있어 30FPS 고정을 보장하지 않습니다. [주행 시험 원문](docs/superpowers/plans/2026-12-16-motorfest-driving.md)과 [성능 계측 방법](docs/superpowers/plans/2026-12-16-motorfest-performance.md)에 측정 조건과 한계를 기록했습니다.
+
+### 종료와 저장
 
 종료 처리 수정 후 메인 메뉴와 카 미트에서 Steam이 각각 약 102초, 105초 만에 **Play**로 돌아왔습니다. [종료 도구](work/fex/close-connect.c)는 게임 종료 후 캐시가 60초간 바뀌지 않고 Connect가 종료에 동의하고 정리 요청에 응답하면 30초를 더 기다립니다. 재확인 후에도 남은 전용 `upc.exe` 하나만 강제 종료합니다. 동기화 징후나 무응답이 감지되면 처리를 보류하지만, 로그와 캐시에 나타나지 않는 미완료 작업은 유실될 수 있습니다.
 

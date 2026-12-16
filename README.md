@@ -1,19 +1,25 @@
-![TCM on macOS — Apple silicon driving tests](docs/coast.svg)
+<p align="center">
+  <img src="docs/coast.svg" width="100%" alt="TCM on macOS · Apple silicon driving tests">
+</p>
 
 # The Crew Motorfest on macOS
 
-[한국어](README.ko.md) · [Setup](#setup) · [First drive](#first-drive) · [Performance](#performance) · [Development notes](#development-notes)
+[한국어](README.ko.md)　·　[Setup](#setup)　·　[First drive](#first-drive)　·　[Performance](#performance)　·　[Build verification](docs/builds.md)　·　[License](#license)
 
 Run the Windows version of **The Crew Motorfest** inside a SteamOS virtual machine on Apple silicon. This unofficial experiment combines [FX Steam Launcher](https://github.com/fxgl/steamac), FEX, Proton and MoltenVK. The installer builds a separate launcher and clones your local SteamOS disk so you can keep the original installation intact.
 
-**Tested on an M5 Pro with 48 GB of unified memory.** Two ten-minute free drives averaged 37.90 and 39.48 FPS at 1280 × 800. Smaller Macs and sustained 30 FPS are unverified. See [performance](#performance) for the newer native-resolution experiment.
+| Test Mac | On the road | Binary verification |
+| --- | --- | --- |
+| M5 Pro · 48 GB | [Two 10-minute drives](#performance) · 37.90 / 39.48 FPS average | [Both rebuilds matched](docs/builds.md) |
 
 > [!WARNING]
 > The cloned disk can contain signed-in accounts. Keep it, raw logs and screenshots private. Wait for Steam and Ubisoft Connect to finish syncing before closing FX. Save persistence was checked with a vehicle favorite only. Race progress, currency and achievements remain unverified.
 
 ## Setup
 
-You need an Apple silicon Mac with APFS, full Xcode with Metal tools, internet access and space for SteamOS, the game, the build and changes to the disk clone. Open Xcode once to finish setup. Use a regular account with no spaces in its home path. The launcher requests **12 vCPUs, 24 GiB of RAM and 120 Hz**.
+- **Mac** — Apple silicon, APFS and room for SteamOS, the game, build files and disk changes. The launcher requests 12 vCPUs, 24 GiB of RAM and 120 Hz. Lower-memory Macs are untested.
+- **Tools** — Full Xcode with Metal tools. Open Xcode once to complete setup. Use a regular account with no spaces in its home path.
+- **Game** — Internet access, a Steam copy of Motorfest and a Ubisoft Connect account.
 
 1. **On macOS**, clone the repository and start the installer. Terminal prompts are in Korean.
 
@@ -61,14 +67,27 @@ The [exit helper](work/fex/close-connect.c) may forcibly stop a remaining Ubisof
 
 ## Performance
 
+### Ten-minute free drives
+
 Recorded on December 16, 2026. The free drives used an earlier 8-vCPU, 24 GiB guest at 60 Hz, MoltenVK and the Low preset. These are historical measurements, not predictions for a fresh install.
+
+![Average FPS of 37.90 and 39.48, with slowest five-second averages of 32.8 and 36.6](docs/free-drive.svg)
+
+<details>
+<summary>View the measurements at 1280 × 800</summary>
 
 | Free drive at 1280 × 800 | Average FPS | Slowest ~5 s average |
 | --- | ---: | ---: |
 | 10 minutes | 37.90 | 32.8 |
 | 10 minutes after reboot | 39.48 | 36.6 |
 
-**Native-resolution experiment.** A separate P3/P4 build scored 39 FPS on average in one in-game benchmark at 3024 × 1898, Low, TAA, 100% scale, 12 vCPUs and 120 Hz. The longest measured display interval during seconds 20–60 was 225 ms. Power conditions differed between builds, so the run cannot establish a speedup.
+</details>
+
+Some frames took longer than 33.3 ms. A sustained 30 FPS is unverified.
+
+### In-game benchmark
+
+An earlier run at 1280 × 800 averaged 46 FPS. A separate P3/P4 build scored 39 FPS on average in one in-game benchmark at 3024 × 1898, Low, TAA, 100% scale, 12 vCPUs and 120 Hz. The longest measured display interval during seconds 20–60 was 225 ms. Power conditions differed between builds, so the run cannot establish a speedup.
 
 ## Development notes
 
