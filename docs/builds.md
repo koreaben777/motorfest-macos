@@ -2,20 +2,21 @@
 
 [English guide](../README.md) · [한국어 안내](../README.ko.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
 
-Both offline rebuilds matched the checked-in files byte for byte on December 16, 2026. These results cover the two executables shipped in this repository. The FX launcher and MoltenVK are built locally on each Mac.
+Both offline rebuilds matched the checked-in files byte for byte on December 16, 2026. Only FEX ships in the current checkout. The FX launcher and MoltenVK are built locally on each Mac.
 
-## Verify the downloads
+## Verify FEX
 
-Run from the repository root on macOS. The installer checks the FEX hash before creating the guest installation disk. The Windows helper remains in the repository for historical verification and is excluded from new media.
+Run from the repository root on macOS. The installer checks the FEX hash before creating the guest installation disk. The retired Windows helper is preserved in Git history.
 
 ```sh
 shasum -a 256 -c <<'SUMS'
 68b801ce76bbf6c24fad0d5923926c42ca55d0954f54d56e6639b1daa3b15c19  work/install/profile
-cc93bb76b1c5100df1b761d6e8aa4198358f377ed2c2b844bce17c4a173b31d8  work/install/close-connect.exe
 SUMS
 ```
 
 ## Windows helper
+
+Archived SHA-256 for `close-connect.exe` at commit `7d33e24` is `cc93bb76b1c5100df1b761d6e8aa4198358f377ed2c2b844bce17c4a173b31d8`.
 
 The [exit helper](../work/fex/close-connect.c) was rebuilt with the **win32** compiler variant in the Steam Runtime 4 x86-64 SDK, tag `4.0.20260714.251823-0`. The image digest pins the toolchain used for verification.
 

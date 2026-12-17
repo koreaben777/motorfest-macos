@@ -11,9 +11,9 @@
 
 We tested the Windows version of **The Crew Motorfest** in a SteamOS virtual machine on a Mac with Apple silicon running macOS. The experiment combines [FX Steam Launcher](https://github.com/fxgl/steamac), FEX, Proton and MoltenVK. The installer builds a separate launcher and clones your local SteamOS disk so you can keep the original installation intact.
 
-| Test Mac | On the road | Binary verification |
+| Test Mac | Latest benchmark · 3024 × 1898 | Free drive · 1280 × 800 |
 | --- | --- | --- |
-| M5 Pro · 48 GB | [Two 10-minute drives](#performance) · 37.90 / 39.48 FPS average | [Both rebuilds matched](docs/builds.md) |
+| M5 Pro · 48 GB | [38–40 FPS across four runs](#performance) | [37.90 / 39.48 FPS over 10 min each](#ten-minute-free-drives) |
 
 > [!WARNING]
 > The cloned disk can contain signed-in accounts. Keep it, raw logs and screenshots private. Wait for Steam and Ubisoft Connect to finish syncing before closing FX. Save persistence was checked with a vehicle favorite only. Race progress, currency and achievements remain unverified.
@@ -72,6 +72,25 @@ On older installations, the [exit helper](work/fex/close-connect.c) may forcibly
 
 ## Performance
 
+### Built-in benchmark · December 17, 2026 · P8–P10
+
+**The game averaged 38–40 FPS, but both repeat runs stalled for about half a second.** Requesting a 2 ms guest CPU time slice showed no consistent benefit, so the default remains unchanged.
+
+3024 × 1898 · Low · TAA · 100% render scale · VSync off · 60 FPS cap. The experimental VM used 12 vCPUs, 24 GiB and 120 Hz.
+
+| Run | Game avg FPS | Mac display avg / 1% low FPS | Longest display interval |
+| --- | ---: | ---: | ---: |
+| A1 Default · first | 40 | 40.53 / 27.95 | 58.33 ms |
+| A2 Default · repeat | 40 | 38.38 / 15.48 | 508.33 ms |
+| B1 2 ms · first | 40 | 40.84 / 29.14 | 50.00 ms |
+| B2 2 ms · repeat | 38 | 37.16 / 15.25 | 491.66 ms |
+
+Game averages come from the results screen. Mac measurements cover seconds 20–60. The 1% low converts the mean of the slowest 1% of display intervals to FPS. A and B used separate boots, and B inherited A’s cache. The cause of the stalls remains unknown. [P7 baseline](docs/superpowers/plans/2026-12-16-motorfest-p7.md) · [P8–P10 analysis](docs/superpowers/plans/2026-12-17-motorfest-p8-p10.md)
+
+### Race samples
+
+The [recorded P3/P4 segment](docs/superpowers/plans/2026-12-16-motorfest-performance.md) averaged **42.14 displayed FPS** over 204 seconds (1% low 28.20). The [P6 race](docs/superpowers/plans/2026-12-16-motorfest-p6.md) averaged **41.32 displayed FPS** over roughly 200 seconds (1% low 23.94). The courses and recording conditions differed, so the samples cannot establish a speedup.
+
 ### Ten-minute free drives
 
 Recorded on December 16, 2026. The free drives used an earlier 8-vCPU, 24 GiB guest at 60 Hz, MoltenVK and the Low preset. These are historical measurements, not predictions for a fresh install.
@@ -90,7 +109,7 @@ Recorded on December 16, 2026. The free drives used an earlier 8-vCPU, 24 GiB gu
 
 Some frames took longer than 33.3 ms. A sustained 30 FPS is unverified.
 
-### In-game benchmark
+### Earlier benchmark · P3/P4
 
 An earlier run at 1280 × 800 averaged 46 FPS. A separate P3/P4 build scored 39 FPS on average in one in-game benchmark at 3024 × 1898, Low, TAA, 100% scale, 12 vCPUs and 120 Hz. The longest measured display interval during seconds 20–60 was 225 ms. Power conditions differed between builds, so the run cannot establish a speedup.
 
@@ -107,6 +126,6 @@ The `--p01` option requires a separately prepared development VM and build. Norm
 
 ## License
 
-Original project code and documentation are available under the [MIT License](LICENSE). Bundled executables include third-party components. Upstream patches carry the terms of their respective projects, including LGPL-2.1-or-later for Wine. See [third-party notices](THIRD_PARTY_NOTICES.md) and [license texts](LICENSES/) before redistributing files.
+Original project code and documentation are available under the [MIT License](LICENSE). The bundled FEX executable includes third-party components. Upstream patches carry the terms of their respective projects, including LGPL-2.1-or-later for Wine. See [third-party notices](THIRD_PARTY_NOTICES.md) and [license texts](LICENSES/) before redistributing files.
 
 The game, accounts and VM images are excluded. The Crew and Ubisoft are trademarks of Ubisoft Entertainment. Mac and macOS are trademarks of Apple Inc. This independent project is unaffiliated with Ubisoft, Valve, Apple and Microsoft. [Trademark credits](docs/terms.md#names-and-rights)
