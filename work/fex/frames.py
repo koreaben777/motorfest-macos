@@ -93,6 +93,12 @@ def low1(intervals):
     return 1_000_000 / statistics.mean(slow)
 
 
+def missing_presentations(rows, reports, begin, end):
+    # 표시 시각이 없는 프레임은 구간과 겹치는 5초 보고 전체를 무효로 본다.
+    return any(row[3] and at >= begin and at - sum(raw) <= end
+               for row, (at, raw) in zip(rows, reports))
+
+
 def benchmark_window(times, durations, active, begin, end):
     # 각 간격은 표시가 끝난 시각으로 집계한다. 경계에 걸친 긴 프레임도 자르지 않는다.
     if not times or not times[0] - durations[0] <= begin < end <= times[-1]:
@@ -115,8 +121,6 @@ def benchmark(directory):
     lines = (directory / 'vm.stderr').read_text(errors='replace').splitlines()
     reports = []
     rows, last = measure(lines, start, reports=reports)
-    if any(r[3] for r in rows):
-        raise SystemExit('missing presentations')
     times, durations = timeline(reports)
     active, stages, gpu = [], {'flush': []}, []
     for line in lines[:last]:
@@ -134,6 +138,8 @@ def benchmark(directory):
             gpu.append((int(metal[1]), float(metal[2]), float(metal[3])))
     for a, b in [(20, 60), (45, 55)]:
         left, right = round((clock + a) * 1e6), round((clock + b) * 1e6)
+        if missing_presentations(rows, reports, left, right):
+            raise SystemExit('missing presentations')
         frames, status = benchmark_window(times, durations, active, left, right)
         print(f'{a}-{b}s host={status} frames={len(frames)} avg={1e6/statistics.mean(frames):.2f} '
               f'low1={low1(frames):.2f} p95_ms={sorted(frames)[round((len(frames)-1)*.95)]/1000:.1f} '

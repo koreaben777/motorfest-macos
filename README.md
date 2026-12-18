@@ -13,7 +13,7 @@ We tested the Windows version of **The Crew Motorfest** in a SteamOS virtual mac
 
 | Test Mac | Latest benchmark · 3024 × 1898 | Free drive · 1280 × 800 |
 | --- | --- | --- |
-| M5 Pro · 48 GB | [38–40 FPS across four runs](#performance) | [37.90 / 39.48 FPS over 10 min each](#ten-minute-free-drives) |
+| M5 Pro · 48 GB | [47 FPS at 80% render scale](#performance) | [37.90 / 39.48 FPS over 10 min each](#ten-minute-free-drives) |
 
 > [!WARNING]
 > The cloned disk can contain signed-in accounts. Keep it, raw logs and screenshots private. Wait for Steam and Ubisoft Connect to finish syncing before closing FX. Save persistence was checked with a vehicle favorite only. Race progress, currency and achievements remain unverified.
@@ -71,6 +71,19 @@ Close other FX VMs. Open [모터페스트.command](모터페스트.command) in F
 On older installations, the [exit helper](work/fex/close-connect.c) may forcibly stop a remaining Ubisoft Connect process after its checks and waiting period. Unreported pending writes could still be lost. For startup failures, inspect `~/.local/share/fx-u1111/t32/play.*/vm.stderr` and `vm.stdout` locally.
 
 ## Performance
+
+### Built-in benchmark · December 18, 2026 · P19 and P21
+
+**Both runs averaged 47 FPS in game.** The P21 trial reduced time spent looking up translated code, but the longest display interval stayed at 58.33 ms. One run per build cannot establish a speedup.
+
+| Build | Game avg / min / max FPS | Mac display avg / 1% low FPS | Intervals over 33.3 ms |
+| --- | ---: | ---: | ---: |
+| [P19 baseline](docs/superpowers/plans/2026-12-17-motorfest-p19-p20.md) | 47 / 40 / 56 | 46.89 / 28.15 | 33 |
+| [P21 trial](docs/superpowers/plans/2026-12-18-motorfest-p21.md) | 47 / 41 / 56 | 46.81 / 27.81 | 20 |
+
+The built-in display ran at 120 Hz with 3024 × 1898 output, Low, TAA, in-game VSync off and a 60 FPS cap. Mac figures cover seconds 20–60 in the foreground. We set [render scale to 80%](docs/superpowers/plans/2026-12-17-motorfest-retina-ab.md) in the game. The older P8–P10 runs below used 100%.
+
+New installations use the [P16 FEX cache setting](docs/superpowers/plans/2026-12-17-motorfest-p14-p16.md) and keep [FX display sync](docs/superpowers/plans/2026-12-17-motorfest-p18-retest.md) on. The installer leaves existing guest scripts in place. The P21 patches and profiling tools are experimental and require a separate build and VM copy.
 
 ### Built-in benchmark · December 17, 2026 · P8–P10
 

@@ -1,0 +1,40 @@
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+@@ -184,17 +184,21 @@
+ 
+     // Mask the address by the virtual address size so we can check for aliases
+     uint64_t VirtualMemorySize = CTX->Config.VirtualMemSize;
+-    if (std::popcount(VirtualMemorySize) == 1) {
+-      and_(ARMEmitter::Size::i64Bit, TMP4, RipReg.R(), VirtualMemorySize - 1);
++    // Derive the page number directly from the RIP. Keep the full tag comparison below.
++    const bool ExtractPage = std::has_single_bit(VirtualMemorySize) && VirtualMemorySize > 4096;
++    if (ExtractPage) {
++      ubfx(ARMEmitter::Size::i64Bit, TMP2, RipReg, 12, std::countr_zero(VirtualMemorySize) - 12);
+     } else {
+-      LoadConstant(ARMEmitter::Size::i64Bit, TMP4, VirtualMemorySize);
+-      and_(ARMEmitter::Size::i64Bit, TMP4, RipReg.R(), TMP4);
++      if (std::has_single_bit(VirtualMemorySize)) {
++        and_(ARMEmitter::Size::i64Bit, TMP4, RipReg.R(), VirtualMemorySize - 1);
++      } else {
++        LoadConstant(ARMEmitter::Size::i64Bit, TMP4, VirtualMemorySize);
++        and_(ARMEmitter::Size::i64Bit, TMP4, RipReg.R(), TMP4);
++      }
++      lsr(ARMEmitter::Size::i64Bit, TMP2, TMP4, 12);
+     }
+ 
+     {
+-      // Offset the address and add to our page pointer
+-      lsr(ARMEmitter::Size::i64Bit, TMP2, TMP4, 12);
+-
+       // Load the pointer from the offset
+       ldr(TMP1, TMP1, TMP2, ARMEmitter::ExtendedType::LSL_64, 3);
+ 
+@@ -202,7 +206,7 @@
+       (void)cbz(ARMEmitter::Size::i64Bit, TMP1, &NoBlock);
+ 
+       // Steal the page offset
+-      and_(ARMEmitter::Size::i64Bit, TMP2, TMP4, 0x0FFF);
++      and_(ARMEmitter::Size::i64Bit, TMP2, ExtractPage ? RipReg : TMP4, 0x0FFF);
+ 
+       // Shift the offset by the size of the block cache entry
+       add(TMP1, TMP1, TMP2, ARMEmitter::ShiftType::LSL, FEXCore::ilog2(sizeof(LookupCache::LookupCacheEntry)));

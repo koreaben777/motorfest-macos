@@ -8,9 +8,43 @@ import tempfile
 import unittest
 
 from frames import benchmark, low1, measure, memory_windows
+from display_latency import phases, summarize
 
 
 class Motorfest(unittest.TestCase):
+    def test_display_window_requires_complete_unique_presentations(self):
+        log = ['input: guest focus game(2698940)', 'perf: active-us 1 foreground=1']
+        for i in range(13):
+            at = 1_000_000 + i * 5_000_000
+            log += ['perf: flush n=1 | shown n=1 p50',
+                    f'perf: display-us 1 2 3 {at-3} {at-2} {at-1} {at} {at}',
+                    'perf: intervals-us 5000000',
+                    f'perf: presented n=1 zero={int(i == 2)} interval p5/p50/p95=1/1/1 last-us={at}']
+        self.assertEqual(next(summarize(log, 1, 0))[1], 8)
+        enabled = ['perf: sync-link-us 1 on']
+        self.assertEqual(next(summarize(enabled+log, 2, 0, sync_link=True))[1], 8)
+        for events in ([], enabled+['perf: sync-link-us 18000000 off'],
+                       enabled+['perf: sync-link-us 30000000 replaced'],
+                       enabled+['perf: sync-link-us 30000000 off', 'perf: sync-link-us 31000000 on']):
+            with self.assertRaises(ValueError):
+                summarize(events+log, len(events)+1, 0, sync_link=True)
+        for i, old, new in [(-1, 'zero=0', 'zero=1'), (-7, '56000000', '0'),
+                            (-7, '56000000', '51000000'), (1, 'foreground=1', 'foreground=0')]:
+            invalid = log.copy()
+            invalid[i] = invalid[i].replace(old, new)
+            with self.assertRaises(ValueError):
+                list(summarize(invalid, 1, 0))
+
+    def test_display_callbacks_may_lag_and_gpu_time_can_be_missing(self):
+        result = {k: (n, mid) for k, n, mid, _, _ in phases([
+            (1000, 1100, 1200, 1300, 1400, 1500, 2100, 2000),
+            (3000, 3100, 3200, 3300, 0, 0, 4100, 4000)])}
+        self.assertEqual(result['gpu_screen'], (1, 0.5))
+        self.assertEqual(result['callback_screen'], (2, -0.1))
+        self.assertEqual(result['flush_screen'], (2, 1.0))
+        with self.assertRaises(ValueError):
+            list(phases([(1000, 900, 1200, 1300, 1400, 1500, 1600, 2000)]))
+
     def test_only_motorfest_uses_checked_copy(self):
         with tempfile.TemporaryDirectory() as home:
             stock = Path(home) / '.local/share/Steam/steamapps/common/FEX-Emu/fex-compat-tool'
@@ -18,7 +52,8 @@ class Motorfest(unittest.TestCase):
             for tool in (stock, copy):
                 tool.parent.mkdir(parents=True)
                 tool.touch()
-            copy.write_text('#!/bin/bash\n[[ $2 == "two words" && $FEX_DISKCACHE == 0 ]] && exit 17\nprintf "%s\\n" "$@"\n')
+            copy.write_text('#!/bin/bash\n[[ $FEX_DYNAMICL1CACHEINCREASECOUNTHEURISTIC == 125 ]] || exit 18\n'
+                            '[[ $2 == "two words" && $FEX_DISKCACHE == 0 ]] && exit 17\nprintf "%s\\n" "$@"\n')
             copy.chmod(0o700)
             directory = copy.parent.parent
             with (directory / 'checked').open('w') as manifest:

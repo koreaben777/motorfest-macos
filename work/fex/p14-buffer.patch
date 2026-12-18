@@ -1,0 +1,30 @@
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -24,6 +24,8 @@
+ 
+ #include <FEXCore/Core/X86Enums.h>
+ #include <FEXCore/Debug/InternalThreadState.h>
++#include <FEXCore/Utils/SHMStats.h>
++#include <time.h>
+ #include <FEXCore/Utils/Allocator.h>
+ #include <FEXCore/Utils/CompilerDefs.h>
+ #include <FEXCore/Utils/EnumUtils.h>
+@@ -844,7 +846,18 @@
+     if (AllocatedInfo.BufferAllocationOffset == nullptr) {
+       // If it didn't fit then clear the buffer and try again.
+       // This has the possibility of migrating the SharedCodeBuffer. See above in `Arm64JITCore::ClearCache()`
++      // Trial only. Publish successful capacity-driven replacements, never per-block events.
++      const auto UsedMiB = CurrentCodeBuffer->AllocatedSpaceUsed() >> 20;
+       CTX->ClearCodeCache(ThreadState);
++      if (auto* Stats = ThreadState->ThreadStats) {
++        static_assert(sizeof(*Stats) == 112 && offsetof(FEXCore::SHMStats::ThreadStats, Padding) == 104);
++        timespec Now {};
++        if (clock_gettime(CLOCK_BOOTTIME, &Now) == 0) {
++          const uint64_t Us = Now.tv_sec * 1000000ULL + Now.tv_nsec / 1000;
++          const uint64_t Count = (Stats->Padding >> 55) + 1;
++          Stats->Padding = (Count << 55) | ((UsedMiB & 2047) << 44) | (Us & ((1ULL << 44) - 1));
++        }
++      }
+       continue;
+     }
+   }

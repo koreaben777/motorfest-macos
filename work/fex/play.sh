@@ -28,6 +28,7 @@ if [[ $# == 1 && $1 == prepare ]]; then
     exit 0
 fi
 
+export FEX_DYNAMICL1CACHEINCREASECOUNTHEURISTIC=125
 [[ ${SteamAppId:-${SteamGameId:-}} == 2698940 && -O $localdir && ! -L $localdir ]] || exit 1
 (cd "$localdir" && sha256sum -c checked >/dev/null) || exit 1
 args=("$@")

@@ -1,0 +1,75 @@
+--- a/FEXCore/Source/Interface/Core/LookupCache.h
++++ b/FEXCore/Source/Interface/Core/LookupCache.h
+@@ -161,6 +161,9 @@
+ 
+ class LookupCache {
+ public:
++  // Trial only: use the first 128 KiB of the otherwise unused L2 reservation on L1 misses.
++  static constexpr unsigned FallbackShift = 13;
++  static constexpr size_t FallbackEntries = 1U << FallbackShift;
+   struct LookupCacheEntry {
+     uintptr_t HostCode;
+     uintptr_t GuestCode;
+@@ -318,7 +321,12 @@
+       // and it hasn't been thoroughly tested
+     }
+ 
+-    if (!DisableL2Cache()) {
++    if (DisableL2Cache()) {
++      auto& Entry = FallbackSlot(Address);
++      if (Entry.GuestCode == Address) {
++        Entry = {};
++      }
++    } else {
+       // Do full map
+       Address = Address & (VirtualMemSize - 1);
+       uint64_t PageOffset = Address & (0x0FFF);
+@@ -389,6 +397,12 @@
+   }
+ 
+ private:
++  LookupCacheEntry& FallbackSlot(uint64_t Address) const {
++    static_assert(FallbackEntries * sizeof(LookupCacheEntry) <= CODE_SIZE);
++    const auto Index = (Address ^ (Address >> FallbackShift)) & (FallbackEntries - 1);
++    return reinterpret_cast<LookupCacheEntry*>(PagePointer)[Index];
++  }
++
+   void AddL1Entry(uint64_t GuestAddress, uint64_t HostCode) {
+     auto& L1Entry = reinterpret_cast<LookupCacheEntry*>(L1Pointer)[GuestAddress & L1PointerMask];
+     L1Entry.GuestCode = GuestAddress;
+@@ -403,7 +417,14 @@
+     // Do L1
+     AddL1Entry(Address, Entry.HostCode);
+ 
+-    if (!DisableL2Cache() && !L1Only) {
++    if (L1Only) {
++      return;
++    }
++
++    if (DisableL2Cache()) {
++      // Populate only on a shared map hit, under its lock and after recording the guest pages.
++      FallbackSlot(Address) = {Entry.HostCode, Address};
++    } else {
+       // Do ful map
+       auto FullAddress = Address;
+       Address = Address & (VirtualMemSize - 1);
+--- a/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/Dispatcher/Dispatcher.cpp
+@@ -176,7 +176,16 @@
+   ARMEmitter::ForwardLabel NoBlock;
+ 
+   if (DisableL2Cache()) {
+-    (void)b(&NoBlock);
++    // Keep primary hits unchanged and avoid promoting a conflicting entry back into L1.
++    ldr(TMP1, STATE_PTR(CpuStateFrame, Pointers.L2Pointer));
++    eor(ARMEmitter::Size::i64Bit, TMP2, RipReg, RipReg, ARMEmitter::ShiftType::LSR, LookupCache::FallbackShift);
++    and_(ARMEmitter::Size::i64Bit, TMP2, TMP2, LookupCache::FallbackEntries - 1);
++    add(TMP1, TMP1, TMP2, ARMEmitter::ShiftType::LSL, FEXCore::ilog2(sizeof(LookupCache::LookupCacheEntry)));
++    ldp<ARMEmitter::IndexType::OFFSET>(TMP4, TMP2, TMP1, 0);
++    sub(TMP2, TMP2, RipReg);
++    (void)cbnz(ARMEmitter::Size::i64Bit, TMP2, &NoBlock);
++    (void)cbz(ARMEmitter::Size::i64Bit, TMP4, &NoBlock);
++    br(TMP4);
+   } else {
+     // This is the block cache lookup routine
+     // It matches what is going on it LookupCache.h::FindBlock

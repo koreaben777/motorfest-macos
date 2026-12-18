@@ -55,3 +55,14 @@ with tempfile.TemporaryDirectory() as tmp:
     trial = home.resolve() / '.superpowers/p01'
     args = subprocess.check_output(['bash', launch, '--p01'], env=env, text=True)
     assert args.strip() == f'p01 {trial}/trial {trial}/fx/work/out/steamac-vm moltenvk 3'
+
+    private = trial.parent / 'tcm-play'
+    private.mkdir(parents=True)
+    assert subprocess.run(['bash', launch], env=env, stderr=subprocess.PIPE).returncode != 0
+    (private / 'trial').mkdir()
+    local = private / 'trial/official-trial.img'
+    local.touch()
+    args = subprocess.check_output(['bash', launch], env=env, text=True)
+    assert args.strip() == f'play {local.parent} {private}/work/out/steamac-vm moltenvk 3'
+    os.utime(local, (1, 1))
+    assert subprocess.run(['bash', launch], env=env, stderr=subprocess.PIPE).returncode != 0

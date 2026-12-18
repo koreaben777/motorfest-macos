@@ -1,0 +1,16 @@
+--- a/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -1725,7 +1725,12 @@
+           if (CTX->AreMonoHacksActive() && IsBranchMonoTailcall(BlockIt->NumInstructions)) {
+             BlockIt->ForceFullSMCDetection = true;
+           }
+-          BranchTargetInMultiblockRange();
++          // Finish at a branch before enqueuing more targets. Keep the straight-line budget and disk cache layout.
++          if (!WantsDataMasks && BlockInfo.Blocks.size() >= 128) {
++            FinalInstruction = true;
++          } else {
++            BranchTargetInMultiblockRange();
++          }
+         }
+ 
+         break;

@@ -1,0 +1,73 @@
+--- a/host/launcher/Sources/steamac-vm/Renderer.swift
++++ b/host/launcher/Sources/steamac-vm/Renderer.swift
+@@ -8,7 +8,35 @@
+ /// aspect-fit into a CAMetalLayer, optionally upscaled by MetalFX (`superResolution`).
+ /// When a drawable's command buffer completed, read by its presented handler (perf stats).
+ private final class CompletionTime: @unchecked Sendable {
+-    var at: CFTimeInterval = 0
++    // The two Metal callbacks may run on different threads, in either order.
++    private let lock = NSLock()
++    private var completion: (Double, Double, Double)?
++    private var shown: Double?
++    private let flush: Double
++    private let draw: Double
++    private let ready: Double
++    var commit: Double = 0
++
++    init(_ flush: Double, _ draw: Double, _ ready: Double) {
++        self.flush = flush
++        self.draw = draw
++        self.ready = ready
++    }
++
++    @discardableResult
++    func record(completion: (Double, Double, Double)? = nil, shown: Double? = nil) -> Double {
++        lock.lock()
++        if let completion { self.completion = completion }
++        if let shown { self.shown = shown }
++        let end = self.completion, screen = self.shown
++        lock.unlock()
++        if let end, let screen {
++            let times = [flush, draw, ready, commit, end.0, end.1, end.2, screen]
++            let values = times.map { String(Int64(($0 * 1e6).rounded())) }.joined(separator: " ")
++            LogOutput.write("[steamac-vm] perf: display-us " + values + "\n")
++        }
++        return end?.2 ?? 0
++    }
+ }
+ 
+ final class Renderer {
+@@ -323,16 +351,19 @@
+                 }
+             }
+         }
+-        if let perf {
++        let timing = perf.map { _ in CompletionTime(flushedAt, t0, CACurrentMediaTime()) }
++        if let perf, let completed = timing {
+             perf.waitedForDrawable(ms: (CACurrentMediaTime() - t0) * 1000)
+             // The drawable's real on-screen time against when its rendering completed: a fixed
+             // refresh shows it at the next grid refresh, a variable one when it arrives.
+-            let completed = CompletionTime()
+-            cb.addCompletedHandler { _ in
+-                completed.at = CACurrentMediaTime()
++            cb.addCompletedHandler { buffer in
++                let at = CACurrentMediaTime()
+                 perf.rendered(flushedAt: flushedAt)
+-            }
+-            drawable.addPresentedHandler { d in perf.presented(at: d.presentedTime, completedAt: completed.at) }
++                completed.record(completion: (buffer.gpuStartTime, buffer.gpuEndTime, at))
++            }
++            drawable.addPresentedHandler { d in
++                perf.presented(at: d.presentedTime, completedAt: completed.record(shown: d.presentedTime))
++            }
+         }
+         encode(into: drawable.texture, commandBuffer: cb)
+         if let capture = captureNextDraw, !layer.framebufferOnly {
+@@ -364,6 +395,7 @@
+         } else {
+             cb.present(drawable)
+         }
++        timing?.commit = CACurrentMediaTime()
+         commitRead(cb)
+     }
+ 

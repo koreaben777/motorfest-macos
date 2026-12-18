@@ -11,6 +11,26 @@ from p7_stage import HERE, build
 
 
 class P7(unittest.TestCase):
+    def test_single_variable_trials(self):
+        base, stage = build(experiment='baseline')
+        for mode in ('baseline', 'mtrack', 'disk'):
+            play, sampler = build(experiment=mode)
+            self.assertEqual(len(sampler), len(stage))
+            self.assertEqual(b"with_suffix('.flags')" in sampler, mode != 'baseline')
+            self.assertIn(hashlib.sha256(sampler).hexdigest().encode(), play)
+            compile(sampler, 'stage.py', 'exec')
+            self.assertEqual(len(play), len(base))
+            self.assertNotIn(b'finish.py', play)
+            self.assertNotIn(b'chrt', play)
+            self.assertIn(b'--p9', play)
+            self.assertIn(b'FEX_SMCCHECKS=' + (b'mtrack' if mode == 'mtrack' else b'full'), play)
+            self.assertIn(b'FEX_DISKCACHE=' + (b'1' if mode == 'disk' else b'0'), play)
+            self.assertEqual(b'trial-$digest' in play, mode == 'disk')
+            subprocess.run(['bash', '-n'], input=play, check=True)
+        for kwargs in ({'compare': True}, {'slice_ns': 2000000}):
+            with self.assertRaises(ValueError):
+                build(experiment='disk', **kwargs)
+
     def test_roles_and_comparison(self):
         roles = {3: 0, 5: 2}
         old = {i: (1, 1) for i in (3, 5, 7)}

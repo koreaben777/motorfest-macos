@@ -25,3 +25,19 @@
 +        if let screen = motorfestScreen { return screen }
          let mouse = NSEvent.mouseLocation
          return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+--- a/host/launcher/Sources/steamac-vm/Presenter.swift
++++ b/host/launcher/Sources/steamac-vm/Presenter.swift
+@@ -277,6 +277,13 @@
+     /// of this screen per guest frame. A variable-refresh screen reports its fastest refresh, so a
+     /// frame there is shown when it arrives once that minimum has passed.
+     private func updateFramePacing() {
++        // Restore sync if the window moves away from the built-in display.
++        if LauncherSettings.domain == "es.fxgam.steamac.motorfest",
++           ProcessInfo.processInfo.environment["FX_TCM_IMMEDIATE"] == "1" {
++            let id = window?.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
++            let builtin = id.map { CGDisplayIsBuiltin($0.uint32Value) != 0 } ?? false
++            metalLayer.displaySyncEnabled = !builtin
++        }
+         guard guestRefreshRate > 0, let screen = window?.screen else { return }
+         let d = Renderer.minimumFrameDuration(guestRefresh: guestRefreshRate,
+                                               refreshInterval: screen.minimumRefreshInterval,

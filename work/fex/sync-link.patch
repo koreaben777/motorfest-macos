@@ -1,0 +1,143 @@
+--- a/host/launcher/Sources/steamac-vm/Presenter.swift
++++ b/host/launcher/Sources/steamac-vm/Presenter.swift
+@@ -88,7 +88,58 @@
+ }
+ 
+ /// NSView backed by a CAMetalLayer showing the guest scanout, aspect-fit and Retina-aware.
+-final class VMView: NSView {
++final class VMView: NSView, CAMetalDisplayLinkDelegate {
++    private let testSyncLink = LauncherSettings.domain == "es.fxgam.steamac.motorfest"
++        && ProcessInfo.processInfo.environment["FX_TCM_SYNC_LINK"] == "1"
++    private var syncLink: CAMetalDisplayLink?
++    private var pendingFlush: CFTimeInterval?
++    private var linkTimeoutArmed = false
++    private var lastUpdate: CFTimeInterval = 0
++
++    // Keep one pending frame. The displayed scanout slot remains protected until replaced.
++    func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
++        guard link === syncLink else { return }
++        lastUpdate = CACurrentMediaTime()
++        guard let stamp = pendingFlush else { return }
++        pendingFlush = nil
++        renderer.draw(to: metalLayer, flushedAt: stamp, supplied: update.drawable)
++    }
++
++    private func setSyncLink(_ enabled: Bool) {
++        guard enabled != (syncLink != nil) else { return }
++        if enabled {
++            let link = CAMetalDisplayLink(metalLayer: metalLayer)
++            link.preferredFrameLatency = 1
++            link.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
++            link.delegate = self
++            syncLink = link
++            lastUpdate = CACurrentMediaTime()
++            link.add(to: .main, forMode: .common)
++        } else {
++            syncLink?.invalidate()
++            syncLink = nil
++            let stamp = pendingFlush
++            pendingFlush = nil
++            if let stamp, window != nil { renderer.draw(to: metalLayer, flushedAt: stamp) }
++        }
++        log("perf: sync-link-us \(Int64(CACurrentMediaTime() * 1e6)) \(enabled ? "on" : "off")")
++    }
++
++    // A hidden window may stop receiving callbacks even with a final frame pending.
++    private func checkSyncLink() {
++        guard !linkTimeoutArmed, pendingFlush != nil, syncLink != nil else { return }
++        linkTimeoutArmed = true
++        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
++            guard let self else { return }
++            self.linkTimeoutArmed = false
++            if self.pendingFlush != nil && CACurrentMediaTime() - self.lastUpdate >= 0.1 {
++                self.setSyncLink(false)
++            } else {
++                self.checkSyncLink()
++            }
++        }
++    }
++
+     let renderer: Renderer
+     let metalLayer = CAMetalLayer()
+     /// Transparent image layer above remoted game layers (DXMT), carrying only the X cursor.
+@@ -236,6 +287,7 @@
+     required init?(coder: NSCoder) { fatalError() }
+ 
+     deinit {
++        syncLink?.invalidate()
+         displayDiagnosticTimer?.invalidate()
+         NotificationCenter.default.removeObserver(self)
+     }
+@@ -246,7 +298,14 @@
+         displayDiagnosticTimer = nil
+         let nc = NotificationCenter.default
+         nc.removeObserver(self)
++        setSyncLink(false)
+         guard let window else { return }
++        if testSyncLink {
++            for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification,
++                         NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
++                nc.addObserver(self, selector: #selector(displayConfigurationChanged(_:)), name: name, object: window)
++            }
++        }
+         nc.addObserver(self, selector: #selector(displayConfigurationChanged(_:)),
+                        name: NSWindow.didChangeScreenNotification, object: window)
+         nc.addObserver(self, selector: #selector(displayConfigurationChanged(_:)),
+@@ -279,10 +338,18 @@
+     private func updateFramePacing() {
+         // Isolated TCM experiment only. Restore sync on other displays.
+         if LauncherSettings.domain == "es.fxgam.steamac.motorfest",
+-           ProcessInfo.processInfo.environment["FX_TCM_IMMEDIATE"] == "1" {
++           !testSyncLink, ProcessInfo.processInfo.environment["FX_TCM_IMMEDIATE"] == "1" {
+             let id = window?.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+             let builtin = id.map { CGDisplayIsBuiltin($0.uint32Value) != 0 } ?? false
+             metalLayer.displaySyncEnabled = !(builtin && PerfStats.shared != nil)
++        }
++        if testSyncLink {
++            let screen = window?.screen
++            let id = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
++            setSyncLink(PerfStats.shared != nil && metalLayer.displaySyncEnabled &&
++                        window?.isKeyWindow == true && window?.styleMask.contains(.fullScreen) == true &&
++                        guestRefreshRate == 120 && screen?.maximumFramesPerSecond == 120 &&
++                        id.map { CGDisplayIsBuiltin($0.uint32Value) != 0 } == true)
+         }
+         guard guestRefreshRate > 0, let screen = window?.screen else { return }
+         let d = Renderer.minimumFrameDuration(guestRefresh: guestRefreshRate,
+@@ -446,7 +513,15 @@
+ 
+     /// `flushedAt`: the guest flush time of a new frame (perf stats), 0 for a plain redraw.
+     func redraw(flushedAt: CFTimeInterval = 0) {
+-        renderer.draw(to: metalLayer, flushedAt: flushedAt)
++        if syncLink != nil {
++            if let pendingFlush, pendingFlush > 0, flushedAt > 0 {
++                log("perf: sync-link-us \(Int64(pendingFlush * 1e6)) replaced")
++            }
++            pendingFlush = max(pendingFlush ?? 0, flushedAt)
++            checkSyncLink()
++        } else {
++            renderer.draw(to: metalLayer, flushedAt: flushedAt)
++        }
+         updateCursorLayer()
+     }
+ 
+--- a/host/launcher/Sources/steamac-vm/Renderer.swift
++++ b/host/launcher/Sources/steamac-vm/Renderer.swift
+@@ -317,7 +317,8 @@
+     }
+ 
+     /// `flushedAt` > 0 marks a new guest frame for the perf stats (on-screen time and latency).
+-    func draw(to layer: CAMetalLayer, flushedAt: CFTimeInterval = 0) {
++    func draw(to layer: CAMetalLayer, flushedAt: CFTimeInterval = 0,
++              supplied: CAMetalDrawable? = nil) {
+         let paced = minimumFrameDuration > 0
+         if paced, queuedPresents >= 1 {
+             let waited = CACurrentMediaTime() - lastQueuedPresent
+@@ -339,7 +340,7 @@
+         let perf = flushedAt > 0 ? PerfStats.shared : nil
+         let t0 = perf != nil ? CACurrentMediaTime() : 0
+         guard layer.drawableSize.width >= 1, layer.drawableSize.height >= 1,
+-              let drawable = layer.nextDrawable(),
++              let drawable = supplied ?? layer.nextDrawable(),
+               let cb = queue.makeCommandBuffer() else { return }
+         if onFirstOnScreen != nil {
+             drawable.addPresentedHandler { [weak self] d in

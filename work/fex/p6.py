@@ -44,31 +44,46 @@ def read(lines, start, end):
     return created, sorted(flushes), sorted(venus), sorted(clocks), submissions
 
 
-def activity(venus, a, b):
+def activity_rows(venus, a, b):
     rows = venus[bisect_left(venus, (a,)):bisect_left(venus, (b,))]
     if rows and rows[-1][1] > b:
         rows.pop()
     if (len(rows) < 2 or rows[0][0]-a > 10*MS or b-rows[-1][1] > 10*MS or
             any(y[0]-x[0] > 10*MS or y[2] < x[2] or y[3] < x[3]
                 for x, y in zip(rows, rows[1:]))):
+        return []
+    return rows
+
+
+def activity(venus, a, b):
+    rows = activity_rows(venus, a, b)
+    if not rows:
         return (None,) * 3
     return ((rows[-1][0]-rows[0][0])/MS, rows[-1][2]-rows[0][2], rows[-1][3]-rows[0][3])
 
 
-def guest_window(clocks, guest, a, b):
+def clock_bounds(clocks, a, b):
     i = bisect_left(clocks, (a+1,))
     j = bisect_left(clocks, (b,))
-    if not guest or not i or j == len(clocks):
-        return []
+    if not i or j == len(clocks):
+        return None
     anchors = clocks[i-1:j+1]
     offsets = [host-boot for host, boot in anchors]
     if max(offsets)-min(offsets) > 5*MS or any(
             y[0]-x[0] > 1500*MS for x, y in zip(anchors, anchors[1:])):
+        return None
+    return min(offsets), max(offsets)
+
+
+def guest_window(clocks, guest, a, b):
+    offsets = clock_bounds(clocks, a, b)
+    if not guest or not offsets:
         return []
     # 하트비트 전달 지연은 미확인이다. 양 끝에 걸친 게스트 표본을 뺀다.
-    lo = bisect_left(guest, (a-min(offsets),))
-    hi = bisect_left(guest, (b-max(offsets)+1,))
-    return [r for r in guest[lo:hi] if r[0]-r[1]+min(offsets) >= a]
+    low, high = offsets
+    lo = bisect_left(guest, (a-low,))
+    hi = bisect_left(guest, (b-high+1,))
+    return [r for r in guest[lo:hi] if r[0]-r[1]+low >= a]
 
 
 def guest_stats(clocks, guest, a, b):

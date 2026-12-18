@@ -1,0 +1,35 @@
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -24,6 +24,7 @@
+ 
+ #include <FEXCore/Core/X86Enums.h>
+ #include <FEXCore/Debug/InternalThreadState.h>
++#include <FEXCore/Utils/SHMStats.h>
+ #include <FEXCore/Utils/Allocator.h>
+ #include <FEXCore/Utils/CompilerDefs.h>
+ #include <FEXCore/Utils/EnumUtils.h>
+@@ -987,6 +988,24 @@
+       PendingTargetLabel = nullptr;
+ 
+       BindOrRestart(Target);
++
++      // Private profiling build. Publish the last two executed IR blocks together.
++      // Shared code must resolve the executing thread's slot at run time.
++      if (ThreadState->ThreadStats) {
++        static std::atomic<uint64_t> NextID {1};
++        const uint64_t ID = NextID.fetch_add(1, std::memory_order_relaxed);
++        using Stats = FEXCore::SHMStats::ThreadStats;
++        static_assert(sizeof(Stats) == 112 && offsetof(Stats, Padding) == 104);
++        ARMEmitter::ForwardLabel Skip {};
++        ldr(TMP1, STATE, offsetof(FEXCore::Core::CpuStateFrame, Thread));
++        ldr(TMP1, TMP1, offsetof(FEXCore::Core::InternalThreadState, ThreadStats));
++        (void)cbz(ARMEmitter::Size::i64Bit, TMP1, &Skip);
++        ldr(TMP2, TMP1, offsetof(Stats, Padding));
++        LoadConstant(ARMEmitter::Size::i32Bit, TMP3, ID < 0x80000000ULL ? ID | 0x80000000ULL : 0);
++        bfi(ARMEmitter::Size::i64Bit, TMP3, TMP2, 32, 32);
++        str(TMP3, TMP1, offsetof(Stats, Padding));
++        (void)Bind(&Skip);
++      }
+     }
+ 
+     for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {

@@ -1,0 +1,104 @@
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKPipeline.mm
+@@ -28,4 +28,17 @@
+ #include <sys/stat.h>
+ #include <atomic>
++#include <pthread.h>
++
++// Trial only. Capture an integer token, never the compiler or a caller stack address.
++static uint64_t psoEvent(const char* kind, uint64_t token = 0) {
++    static std::atomic<uint64_t> next{0};
++    if (!token) token = next.fetch_add(1, std::memory_order_relaxed) + 1;
++    uint64_t thread = 0;
++    pthread_threadid_np(nullptr, &thread);
++    fprintf(stderr, "perf: pso-ns %llu %llu %llu %s\n",
++            (unsigned long long)clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
++            (unsigned long long)token, (unsigned long long)thread, kind);
++    return token;
++}
+ #include <sstream>
+ 
+@@ -1146,4 +1159,5 @@
+ 																	 id<MTLRenderPipelineState>& plState) {
+ 	if (getConfigurationResult() != VK_SUCCESS) { _hasValidMTLPipelineStates = false; return nil; }
++	if (plState) psoEvent("state-hit");
+ 	if ( !plState ) {
+ 		MVKRenderPipelineCompiler* plc = new MVKRenderPipelineCompiler(this);
+@@ -1164,4 +1178,5 @@
+ 																	 id<MTLRenderPipelineState>& plState) {
+ 	if (getConfigurationResult() != VK_SUCCESS) { _hasValidMTLPipelineStates = false; return nil; }
++	if (plState) psoEvent("state-hit");
+ 	if ( !plState ) {
+ 		MVKRenderPipelineCompiler* plc = new MVKRenderPipelineCompiler(this);
+@@ -1182,4 +1197,5 @@
+ 																	  id<MTLComputePipelineState>& plState,
+ 																	  const char* compilerType) {
++	if (plState) psoEvent("state-hit");
+ 	if ( !plState ) {
+ 		MVKComputePipelineCompiler* plc = new MVKComputePipelineCompiler(this, compilerType);
+@@ -3501,4 +3517,5 @@
+ 	MVKShaderLibraryCache* slCache = getShaderLibraryCache(shaderModule->getKey());
+ 	MVKShaderLibrary* shLib = slCache->getShaderLibrary(pContext, shaderModule, pipeline, &wasAdded, pShaderFeedback, startTime);
++	psoEvent(!shLib ? "shader-fail" : wasAdded ? "shader-add" : "shader-hit");
+ 	if (wasAdded) { markDirty(); }
+ 	else if (pShaderFeedback) { mvkEnableFlags(pShaderFeedback->flags, VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT); }
+@@ -4057,14 +4074,18 @@
+ 	unique_lock<mutex> lock(_completionLock);
+ 
++	const auto token = psoEvent("render");
+ 	compile(lock, ^{
+ 		auto mtlDev = getMTLDevice();
+ 		@synchronized (mtlDev) {
++			psoEvent("start", token);
+ 			[mtlDev newRenderPipelineStateWithDescriptor: mtlRPLDesc
+ 									   completionHandler: ^(id<MTLRenderPipelineState> ps, NSError* error) {
+-										   bool isLate = compileComplete(ps, error);
++										   psoEvent(ps ? "done" : "fail", token);
++				bool isLate = compileComplete(ps, error);
+ 										   if (isLate) { destroy(); }
+ 									   }];
+ 		}
+ 	});
++	psoEvent("return", token);
+ 
+ 	return [_mtlRenderPipelineState retain];
+@@ -4075,10 +4096,13 @@
+ 	unique_lock<mutex> lock(_completionLock);
+ 
++	const auto token = psoEvent("mesh");
+ 	compile(lock, ^{
+ 		auto mtlDev = _owner->getMTLDevice();
+ 		@synchronized (mtlDev) {
++			psoEvent("start", token);
+ 			[mtlDev newRenderPipelineStateWithMeshDescriptor: mtlRPLDesc
+ 													 options: MTLPipelineOptionNone
+ 										   completionHandler: ^(id<MTLRenderPipelineState> ps, MTLRenderPipelineReflection *refl, NSError* error) {
++				psoEvent(ps ? "done" : "fail", token);
+ 				bool isLate = compileComplete(ps, error);
+ 				if (isLate) { destroy(); }
+@@ -4086,4 +4110,5 @@
+ 		}
+ 	});
++	psoEvent("return", token);
+ 
+ 	return [_mtlRenderPipelineState retain];
+@@ -4111,10 +4136,13 @@
+ 	unique_lock<mutex> lock(_completionLock);
+ 
++	const auto token = psoEvent("compute");
+ 	compile(lock, ^{
+ 		auto mtlDev = getMTLDevice();
+ 		@synchronized (mtlDev) {
++			psoEvent("start", token);
+ 			[mtlDev newComputePipelineStateWithDescriptor: plDesc
+ 												  options: MTLPipelineOptionNone
+ 										completionHandler: ^(id<MTLComputePipelineState> ps, MTLComputePipelineReflection*, NSError* error) {
++											psoEvent(ps ? "done" : "fail", token);
+ 											bool isLate = compileComplete(ps, error);
+ 											if (isLate) { destroy(); }
+@@ -4122,4 +4150,5 @@
+ 		}
+ 	});
++	psoEvent("return", token);
+ 
+ 	return [_mtlComputePipelineState retain];
