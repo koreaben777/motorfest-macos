@@ -70,6 +70,12 @@ Close other FX VMs. Open [모터페스트.command](모터페스트.command) in F
 
 On older installations, the [exit helper](work/fex/close-connect.c) may forcibly stop a remaining Ubisoft Connect process after its checks and waiting period. Unreported pending writes could still be lost. For startup failures, inspect `~/.local/share/fx-u1111/t32/play.*/vm.stderr` and `vm.stdout` locally.
 
+### Steam button labels
+
+To keep Home and Library labels visible, setup, normal launches and `--p01` use software rendering for Steam's Gaming Mode web UI. The launcher creates a read-only layer copy (`steam-ui-1.11.1.img`) next to the VM disk for the verified FX 1.11.1 build. Other builds use the original layer. Game graphics settings are unchanged.
+
+Steam menus can be slower at Retina resolution. To restore GPU acceleration for one launch, run `FX_STEAM_UI_GPU=1 ./모터페스트.command`. Labels may disappear again.
+
 ## Performance
 
 ### Built-in benchmark · December 18, 2026 · P19 and P21

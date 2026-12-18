@@ -45,6 +45,35 @@ class Motorfest(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(phases([(1000, 900, 1200, 1300, 1400, 1500, 1600, 2000)]))
 
+    def test_steam_ui_layer(self):
+        script = Path(__file__).parents[1] / 'wine/proton/steam-ui-layer.py'
+        stock = Path('/Applications/FX Steam Launcher.app/Contents/Resources/steamac-layer.img')
+        with tempfile.TemporaryDirectory() as tmp:
+            def layer(path):
+                return subprocess.run(['python3', '-I', script, path, tmp], capture_output=True, text=True)
+
+            unknown = Path(tmp) / 'unknown.img'
+            unknown.write_bytes(b'other version')
+            self.assertEqual(layer(unknown).stdout.strip(), str(unknown))
+            if not stock.is_file():
+                return
+            before = stock.read_bytes()
+            result = layer(stock)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            copy = Path(result.stdout.strip())
+            if copy == stock:
+                self.skipTest('FX 1.11.1 layer unavailable')
+            self.assertEqual(copy.parent, Path(tmp))
+            self.assertFalse(copy.samefile(stock))
+            data = copy.read_bytes()
+            self.assertEqual(len(data), len(before))
+            self.assertEqual(data.count(b'Environment=STEAM_EXTRA_ARGS=-cef-disable-gpu'), 1)
+            self.assertEqual(layer(stock).stdout, result.stdout)
+            copy.write_bytes(b'changed')
+            self.assertNotEqual(layer(stock).returncode, 0)
+            self.assertEqual(copy.read_bytes(), b'changed')
+            self.assertEqual(stock.read_bytes(), before)
+
     def test_only_motorfest_uses_checked_copy(self):
         with tempfile.TemporaryDirectory() as home:
             stock = Path(home) / '.local/share/Steam/steamapps/common/FEX-Emu/fex-compat-tool'

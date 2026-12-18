@@ -78,7 +78,11 @@ done
 [[ -f "$img" && ! -L "$img" ]] || { echo 'disk copy missing (or a link)' >&2; exit 1; }
 [[ ! "$img" -ef "$HOME/Library/Application Support/es.fxgam.steamac/steamos.img" ]] || { echo 'refusing the original disk' >&2; exit 1; }
 for f in Image initramfs.cpio.gz steamac-layer.img gvproxy; do [[ -f "$res/$f" && ! -L "$res/$f" ]] || { echo "missing $res/$f" >&2; exit 1; }; done
-disks=(--disk "$img" --disk "$res/steamac-layer.img:ro")
+layer="$res/steamac-layer.img"
+if [[ ${FX_MOTORFEST_TRIAL:-0} =~ ^(play|p01|setup)$ && ${FX_STEAM_UI_GPU:-0} != 1 ]]; then
+    layer=$(python3 -I "$(dirname "$0")/steam-ui-layer.py" "$layer" "$w")
+fi
+disks=(--disk "$img" --disk "$layer:ro")
 if [[ -n "$xfer" ]]; then
     x="$w/$xfer"
     [[ -f "$x" && ! -L "$x" && "$xfer" != */* && "$xfer" != *:* ]] || { echo 'xfer image must be a plain file in TRIAL_DIR' >&2; exit 1; }
