@@ -13,7 +13,7 @@ We tested the Windows version of **The Crew Motorfest** in a SteamOS virtual mac
 
 | Test Mac | Latest benchmark · 3024 × 1898 | Free drive · 1280 × 800 |
 | --- | --- | --- |
-| M5 Pro · 48 GB | [47 FPS at 80% render scale](#performance) | [37.90 / 39.48 FPS over 10 min each](#ten-minute-free-drives) |
+| M5 Pro · 48 GB | [43 FPS at 80% render scale](#performance) | [37.90 / 39.48 FPS over 10 min each](#ten-minute-free-drives) |
 
 > [!WARNING]
 > The cloned disk can contain signed-in accounts. Keep it, raw logs and screenshots private. Wait for Steam and Ubisoft Connect to finish syncing before closing FX. Save persistence was checked with a vehicle favorite only. Race progress, currency and achievements remain unverified.
@@ -77,6 +77,10 @@ To keep Home and Library labels visible, setup, normal launches and `--p01` use 
 Steam menus can be slower at Retina resolution. To restore GPU acceleration for one launch, run `FX_STEAM_UI_GPU=1 ./모터페스트.command`. Labels may disappear again.
 
 ## Performance
+
+### Built-in benchmark · December 19, 2026 · P16 and P23
+
+All four uninstrumented runs averaged **43 FPS** on the built-in 120 Hz display at 80% render scale. Minimum FPS favored the second run in each pair, whichever build ran second. New installations keep P16 and manual shutdown. The P23 build was tested on local copies. See the [comparison](docs/superpowers/plans/2026-12-18-motorfest-p23.md) and [optimization notes](docs/motorfest-optimization-status.md) in Korean.
 
 ### Built-in benchmark · December 18, 2026 · P19 and P21
 

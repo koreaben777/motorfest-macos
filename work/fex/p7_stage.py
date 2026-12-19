@@ -12,7 +12,7 @@ def padded(data, size):
     return data + b'\n' * (size-len(data))
 
 
-def trial_loading(experiment):
+def trial_loading(experiment, *, p23=False):
     data = (HERE / 'loading.py').read_bytes()
     if experiment not in ('p12', 'p13', 'p14', 'p16', 'p19'):
         return data
@@ -21,12 +21,16 @@ def trial_loading(experiment):
     helper += (HERE / 'p12_guest.py').read_bytes()
     if experiment in ('p14', 'p16', 'p19'):
         helper += (HERE / 'p14_guest.py').read_bytes()
+    if p23:
+        helper += (HERE / 'p23_guest.py').read_bytes()
     return padded(helper, len(data))
 
 
-def build(slice_ns=0, *, compare=False, experiment=None, profile=None):
+def build(slice_ns=0, *, compare=False, experiment=None, profile=None, p23=False):
     # P16 reuses the exact P14 binary and probes. Only the L1 growth threshold changes.
     p19 = experiment == 'p19'
+    if p23 and not p19:
+        raise ValueError('P23 requires P19 sampler')
     p16 = experiment in ('p16', 'p19')
     if p16:
         experiment = 'p14'
@@ -38,7 +42,7 @@ def build(slice_ns=0, *, compare=False, experiment=None, profile=None):
         raise ValueError('unsupported P7 timeslice')
     play = (HERE / 'play.sh').read_bytes()
     stage = (HERE / 'stage.py').read_bytes()
-    loading = trial_loading(experiment)
+    loading = trial_loading(experiment, p23=p23)
     sampler = (HERE / 'p6_guest.py').read_bytes()
     if experiment in ('mtrack', 'disk'):
         # Record only matches to the expected flags. Never log process environments.
@@ -105,6 +109,25 @@ def build(slice_ns=0, *, compare=False, experiment=None, profile=None):
                     (b'yield when, kind, self.ids.setdefault(ip >> 6, len(self.ids)+1)', b"""group = self.ids.setdefault(ip >> 6, len(self.ids)+1)
             site = self.ids.setdefault((ip,), len(self.ids)+1) if kind == 'J' else 0
             yield when, kind, (group << 32) | site"""),
+                ])
+            if p23:
+                # Reuse P11's native perf ring, keeping the earlier trial bytes intact.
+                changes.extend([
+                    (b'def __init__(self, proc):', b'def __init__(self, proc, switches=False):'),
+                    (b"        struct.pack_into('=i', attr", b"""        if switches:
+            # SW_DUMMY, TIME, sample_id_all, context_switch, user only, BOOTTIME.
+            struct.pack_into('=IIQQQQQ', attr, 0, 1, 96, 9, 0, 4, 0, 96 | (1<<18) | (1<<25) | (1<<26))
+        struct.pack_into('=i', attr"""),
+                    (b'        self.tail = head', b"""        self.tail = head
+        if proc is None:
+            yield data
+            return"""),
+                    (b'          closing(probe(proc, side)) as trace):', b"""          target.with_suffix('.sched').open('xb') as switches_file,
+          closing(loading.switches(proc, switches_file, Perf)) as sched,
+          closing(probe(proc, side)) as trace):
+        next(sched)"""),
+                    (b'        trace.send((stamp, data if jit else b""))',
+                     b'        trace.send((stamp, data if jit else b""))\n        sched.send(stamp)'),
                 ])
             for old, new in changes:
                 if source.count(old) != 1:
