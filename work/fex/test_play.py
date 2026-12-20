@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 from frames import benchmark, low1, measure, memory_windows
-from display_latency import phases, summarize
+from display_latency import long_gaps, phases, summarize
 
 
 class Motorfest(unittest.TestCase):
@@ -21,6 +21,12 @@ class Motorfest(unittest.TestCase):
                     'perf: intervals-us 5000000',
                     f'perf: presented n=1 zero={int(i == 2)} interval p5/p50/p95=1/1/1 last-us={at}']
         self.assertEqual(next(summarize(log, 1, 0))[1], 8)
+        gaps = summarize(log, 1, 0, gaps=True)
+        self.assertEqual(len(gaps), 8)
+        self.assertEqual(gaps[0], (21000000, 0, 5000000, 5000000))
+        mismatch = [s.replace('16000000', '15999000') if 'display-us' in s else s for s in log]
+        with self.assertRaisesRegex(ValueError, 'unmatched'):
+            summarize(mismatch, 1, 0, gaps=True)
         enabled = ['perf: sync-link-us 1 on']
         self.assertEqual(next(summarize(enabled+log, 2, 0, sync_link=True))[1], 8)
         for events in ([], enabled+['perf: sync-link-us 18000000 off'],
@@ -42,6 +48,11 @@ class Motorfest(unittest.TestCase):
         self.assertEqual(result['gpu_screen'], (1, 0.5))
         self.assertEqual(result['callback_screen'], (2, -0.1))
         self.assertEqual(result['flush_screen'], (2, 1.0))
+        frames = [(3000, 3100, 3200, 3300, 0, 0, 4100, 42999),
+                  (44000, 44100, 44200, 44300, 44400, 44500, 44600, 83999)]
+        first = (1000, 1100, 1200, 1300, 1400, 1500, 2100, 2000)
+        self.assertEqual(long_gaps(first, frames, [40999, 41000], 1000),
+                         [(82999, 41000, None, 41000)])
         with self.assertRaises(ValueError):
             list(phases([(1000, 900, 1200, 1300, 1400, 1500, 1600, 2000)]))
 
@@ -49,8 +60,8 @@ class Motorfest(unittest.TestCase):
         script = Path(__file__).parents[1] / 'wine/proton/steam-ui-layer.py'
         stock = Path('/Applications/FX Steam Launcher.app/Contents/Resources/steamac-layer.img')
         with tempfile.TemporaryDirectory() as tmp:
-            def layer(path):
-                return subprocess.run(['python3', '-I', script, path, tmp], capture_output=True, text=True)
+            def layer(path, *args):
+                return subprocess.run(['python3', '-I', script, path, tmp, *args], capture_output=True, text=True)
 
             unknown = Path(tmp) / 'unknown.img'
             unknown.write_bytes(b'other version')
@@ -69,6 +80,12 @@ class Motorfest(unittest.TestCase):
             self.assertEqual(len(data), len(before))
             self.assertEqual(data.count(b'Environment=STEAM_EXTRA_ARGS=-cef-disable-gpu'), 1)
             self.assertEqual(layer(stock).stdout, result.stdout)
+            quick = Path(layer(stock, '--quick').stdout.strip())
+            self.assertNotEqual(quick, copy)
+            self.assertEqual(len(quick.read_bytes()), len(before))
+            self.assertIn(b'Environment="STEAM_EXTRA_ARGS=-cef-disable-gpu -applaunch 2698940"', quick.read_bytes())
+            self.assertEqual(layer(unknown, '--quick').stdout.strip(), str(unknown))
+            self.assertEqual(copy.read_bytes(), data)
             copy.write_bytes(b'changed')
             self.assertNotEqual(layer(stock).returncode, 0)
             self.assertEqual(copy.read_bytes(), b'changed')
@@ -130,10 +147,11 @@ class Motorfest(unittest.TestCase):
                 (path / 'official-trial.img').touch()
             binary = root / 'fx/work/out/steamac-vm'
 
-            def run(mode='p01', **options):
+            def run(mode='p01', directory=None, exe=binary, driver='moltenvk', **options):
                 env = dict(HOME=str(home), PATH=os.environ['PATH'], FX_MOTORFEST_TRIAL=mode, **options)
-                return subprocess.check_output(['/bin/bash', script, root / 'trial' if mode == 'p01' else live,
-                                                binary, 'moltenvk'], env=env, text=True).strip()
+                directory = directory or (root / 'trial' if mode == 'p01' else live)
+                return subprocess.check_output(['/bin/bash', script, directory, exe, driver],
+                                               env=env, text=True).strip()
 
             args = '--display 1280x800 --mem 24576 --cpus 12 --refresh 120'
             kernel = '--cmdline console=hvc0 loglevel=4 rootwait virtio_snd.msg_timeout_ms=5000'
@@ -144,6 +162,17 @@ class Motorfest(unittest.TestCase):
             self.assertEqual(run(FX_P34='1', FX_QUEUE_CACHE='1'),
                              f'{root.parent}/p34/work/out/steamac-vm 0 0 {args} --perf-stats {kernel}')
             self.assertEqual(run('play', FX_P34='1', **options), f'{binary} unset unset {args} {kernel}')
+            local = root.parent / 'tcm-play'
+            trial = local / 'trial'
+            trial.mkdir(parents=True)
+            exe = local / 'work/out/steamac-vm'
+            tuned = args.replace('--cpus 12', '--cpus 8')
+            self.assertEqual(run('play', trial, exe), f'{exe} 0 unset {tuned} {kernel}')
+            self.assertEqual(run('play', trial, exe, MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS='1'),
+                             f'{exe} 1 unset {tuned} {kernel}')
+            self.assertEqual(run('play', live, exe), f'{exe} unset unset {args} {kernel}')
+            self.assertEqual(run('play', trial, binary), f'{binary} unset unset {args} {kernel}')
+            self.assertEqual(run('play', trial, exe, 'kosmickrisp'), f'{exe} unset unset {args} {kernel}')
             with self.assertRaises(subprocess.CalledProcessError):
                 run(FX_P34='1')
             with self.assertRaises(subprocess.CalledProcessError):

@@ -13,10 +13,16 @@ We tested the Windows version of **The Crew Motorfest** in a SteamOS virtual mac
 
 | Test Mac | Latest benchmark · 3024 × 1898 | Free drive · 1280 × 800 |
 | --- | --- | --- |
-| M5 Pro · 48 GB | [43 FPS at 80% render scale](#performance) | [37.90 / 39.48 FPS over 10 min each](#ten-minute-free-drives) |
+| M5 Pro · 48 GB | [46–48 FPS on warm boots at 80%](#performance) | [37.90 / 39.48 FPS over 10 min each](#ten-minute-free-drives) |
 
 > [!WARNING]
 > The cloned disk can contain signed-in accounts. Keep it, raw logs and screenshots private. Wait for Steam and Ubisoft Connect to finish syncing before closing FX. Save persistence was checked with a vehicle favorite only. Race progress, currency and achievements remain unverified.
+
+## Quick launch after setup
+
+Close any running FX session and double-click **[TCM.command](TCM.command)** in Finder. Drag it to the files side of the Dock for single-click access. On FX 1.11.1 it asks Steam to start Motorfest. Keep Terminal open until FX exits.
+
+Handle sign-in or sync prompts yourself. Other FX versions and `FX_STEAM_UI_GPU=1` skip automatic launch. If Steam stops at the library, select **Play**. Use [모터페스트.command](모터페스트.command) to open Steam without requesting the game. Both launchers use the same play disk.
 
 ## Setup
 
@@ -77,6 +83,12 @@ To keep Home and Library labels visible, setup, normal launches and `--p01` use 
 Steam menus can be slower at Retina resolution. To restore GPU acceleration for one launch, run `FX_STEAM_UI_GPU=1 ./모터페스트.command`. Labels may disappear again.
 
 ## Performance
+
+### Built-in benchmark · December 20, 2026
+
+The dedicated M5 Pro test copy uses 8 vCPUs and asynchronous MoltenVK submissions. At 3024 × 1898 on the built-in 120 Hz panel with Low, TAA and 80% render scale, the baseline averaged 43 FPS. The first launch with lengthy shader preparation scored 29 FPS. Two boots from that saved disk scored 46 and 48 FPS. Four runs in the last session averaged 45.5 FPS. Sustained 60 FPS remains out of reach. Fresh installations still use 12 vCPUs.
+
+[Benchmark graph](docs/motorfest-fps.svg) · [Optimization status](docs/motorfest-optimization-status.md) · [P24–P44 results and plan](docs/superpowers/plans/2026-12-19-motorfest-tuning.md)
 
 ### Built-in benchmark · December 19, 2026 · P16 and P23
 

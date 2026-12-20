@@ -64,5 +64,11 @@ with tempfile.TemporaryDirectory() as tmp:
     local.touch()
     args = subprocess.check_output(['bash', launch], env=env, text=True)
     assert args.strip() == f'play {local.parent} {private}/work/out/steamac-vm moltenvk 3'
+    quick = home / 'TCM.command'
+    shutil.copy(repo / quick.name, quick)
+    with (home / 'work/wine/proton/fx-dev-run.sh').open('a') as script:
+        script.write('[[ $FX_MOTORFEST_QUICK == 1 ]]\n')
+    assert subprocess.check_output([quick], env=env, text=True) == args
     os.utime(local, (1, 1))
+    assert subprocess.run([quick], env=env, stderr=subprocess.PIPE).returncode != 0
     assert subprocess.run(['bash', launch], env=env, stderr=subprocess.PIPE).returncode != 0

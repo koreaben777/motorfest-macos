@@ -30,8 +30,10 @@ case ${FX_MOTORFEST_TRIAL:-0} in
         [[ -z $xfer ]] || exit 1
         unset STEAMAC_PERF_STATS
         mem=24576
+        cpus=12
+        copies="$(cd "$(dirname "$0")/../../.." && pwd -P)/.superpowers"
         if [[ $FX_MOTORFEST_TRIAL == p01 ]]; then
-            trial="$(cd "$(dirname "$0")/../../.." && pwd -P)/.superpowers/p01"
+            trial="$copies/p01"
             live="$HOME/.local/share/fx-u1111/t32/official-trial.img"
             [[ $w == "$trial/trial" && $bin == "$trial/fx/work/out/steamac-vm" &&
                $driver == moltenvk && -f "$live" && ! "$img" -ef "$live" && ! "$live" -nt "$img" ]] ||
@@ -47,8 +49,13 @@ case ${FX_MOTORFEST_TRIAL:-0} in
             fi
             export MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS=${FX_MVK_SYNC:-0}
             export MVK_CONFIG_PERFORMANCE_TRACKING=${FX_MVK_STATS:-0}
+        elif [[ $w == "$copies/tcm-play/trial" && $bin == "$copies/tcm-play/work/out/steamac-vm" &&
+                $driver == moltenvk ]]; then
+            # 내장 화면 80%로 검증한 M5 Pro 전용 사본에만 적용한다.
+            cpus=8
+            export MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS=${MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS:-0}
         fi
-        vm_args+=(--mem "$mem" --cpus 12 --refresh 120)
+        vm_args+=(--mem "$mem" --cpus "$cpus" --refresh 120)
         if [[ $FX_MOTORFEST_TRIAL == p01 ]]; then vm_args+=(--perf-stats); fi
         ;;
     setup)
@@ -80,7 +87,11 @@ done
 for f in Image initramfs.cpio.gz steamac-layer.img gvproxy; do [[ -f "$res/$f" && ! -L "$res/$f" ]] || { echo "missing $res/$f" >&2; exit 1; }; done
 layer="$res/steamac-layer.img"
 if [[ ${FX_MOTORFEST_TRIAL:-0} =~ ^(play|p01|setup)$ && ${FX_STEAM_UI_GPU:-0} != 1 ]]; then
-    layer=$(python3 -I "$(dirname "$0")/steam-ui-layer.py" "$layer" "$w")
+    ui_args=("$layer" "$w")
+    if [[ $FX_MOTORFEST_TRIAL == play && ${FX_MOTORFEST_QUICK:-0} == 1 ]]; then
+        ui_args+=(--quick)
+    fi
+    layer=$(python3 -I "$(dirname "$0")/steam-ui-layer.py" "${ui_args[@]}")
 fi
 disks=(--disk "$img" --disk "$layer:ro")
 if [[ -n "$xfer" ]]; then
@@ -110,7 +121,12 @@ if [[ ${FX_MOTORFEST_TRIAL:-0} == setup ]]; then
     logs=$(mktemp -d "$w/setup.XXXXXX")
 elif [[ ${FX_MOTORFEST_TRIAL:-0} == play || ${FX_MOTORFEST_TRIAL:-0} == p01 ]]; then
     logs=$(mktemp -d "$w/play.XXXXXX")
-    echo "Steam에서 모터페스트를 실행하세요. FX를 종료할 때까지 이 창을 열어 두세요."
+    if [[ $layer == "$w/steam-tcm-1.11.1.img" ]]; then
+        echo "Steam에 모터페스트 실행을 요청합니다. 자동 시작되지 않으면 Steam에서 Play를 누르세요."
+    else
+        echo "Steam에서 모터페스트를 실행하세요."
+    fi
+    echo "FX를 종료할 때까지 이 창을 열어 두세요."
 else
     { stat -f %z "$HOME/Library/Logs/es.fxgam.steamac/steamac-vm.log" 2>/dev/null || echo 0; } > "$w/official-start"
     vm_args+=(--control-fifo "$w/official.fifo")
